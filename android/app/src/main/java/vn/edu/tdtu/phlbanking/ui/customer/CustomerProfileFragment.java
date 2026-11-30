@@ -69,6 +69,12 @@ public class CustomerProfileFragment extends Fragment {
 
         binding.btnProfileEkyc.setEnabled(false);
         binding.btnProfileEkyc.setOnClickListener(v -> openBiometricAction());
+        binding.tvProfileEkycStatus.setOnClickListener(v -> {
+            if (!biometricStatusLoaded) {
+                binding.tvProfileEkycStatus.setText("Đang kiểm tra lại trạng thái eKYC...");
+                loadEkycStatus();
+            }
+        });
         binding.btnSaveContact.setOnClickListener(v -> updateContact());
         binding.btnCustomerChangePassword.setOnClickListener(v ->
             ChangePasswordDialogHelper.show(requireContext())
@@ -148,7 +154,7 @@ public class CustomerProfileFragment extends Fragment {
                     } else {
                         biometricStatusLoaded = false;
                         binding.tvProfileEkycStatus.setText(
-                            "Không tải được trạng thái eKYC. Vui lòng kiểm tra kết nối/đăng nhập."
+                            "Không tải được trạng thái eKYC. Chạm vào đây để thử lại."
                         );
                         binding.btnProfileEkyc.setEnabled(false);
                     }
@@ -161,7 +167,9 @@ public class CustomerProfileFragment extends Fragment {
                 ) {
                     if (binding != null) {
                         biometricStatusLoaded = false;
-                        binding.tvProfileEkycStatus.setText("Mất kết nối khi kiểm tra eKYC.");
+                        binding.tvProfileEkycStatus.setText(
+                            "Mất kết nối khi kiểm tra eKYC. Chạm vào đây để thử lại."
+                        );
                         binding.btnProfileEkyc.setEnabled(false);
                     }
                 }

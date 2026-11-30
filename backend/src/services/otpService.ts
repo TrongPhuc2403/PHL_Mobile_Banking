@@ -72,11 +72,11 @@ export async function verifyOtp(userId: number, otpCode: string, otpType: string
     throw new AppError(400, 'OTP_EXPIRED', 'Mã OTP đã hết hạn.');
   }
 
-  if (record.attempts >= 5) {
+  if (record.attempts >= 3) {
     throw new AppError(
       429,
       'OTP_TOO_MANY_ATTEMPTS',
-      'Nhập sai OTP quá 5 lần. Vui lòng tạo mã mới.',
+      'Nhập sai OTP quá 3 lần. Vui lòng tạo mã mới.',
     );
   }
 
@@ -89,7 +89,7 @@ export async function verifyOtp(userId: number, otpCode: string, otpType: string
   }
 
   const [used] = await pool.query<ResultSetHeader>(
-    'UPDATE OTPVerification SET isUsed = TRUE WHERE id = ? AND isUsed = FALSE AND attempts < 5 AND expiresAt > NOW()',
+    'UPDATE OTPVerification SET isUsed = TRUE WHERE id = ? AND isUsed = FALSE AND attempts < 3 AND expiresAt > NOW()',
     [record.id],
   );
   if (used.affectedRows !== 1)

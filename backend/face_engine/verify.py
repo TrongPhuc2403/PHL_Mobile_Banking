@@ -170,8 +170,8 @@ class FaceEngine:
         gray = cv2.cvtColor(image[y : y + h, x : x + w], cv2.COLOR_BGR2GRAY)
         if (
             gray.size == 0
-            or cv2.Laplacian(gray, cv2.CV_64F).var() < 35
-            or not 30 < gray.mean() < 230
+            or cv2.Laplacian(gray, cv2.CV_64F).var() < 8
+            or not 20 < gray.mean() < 240
         ):
             raise Rejected(
                 "EKYC_FACE_QUALITY",
@@ -226,7 +226,7 @@ def main(data):
             "Hai ảnh không khớp cùng một người. Giữ mặt rõ, chỉ xoay nhẹ đầu, rồi chụp lại từ ảnh 1.",
         )
     # Movement check remains mandatory; this is not certified anti-spoofing.
-    if hash1 == hash2 or abs(yaw2 - yaw1) < 0.10 or abs(yaw2 - yaw1) > 0.8:
+    if hash1 == hash2 or abs(yaw2 - yaw1) < 0.05 or abs(yaw2 - yaw1) > 0.8:
         raise Rejected(
             "EKYC_MOVEMENT_REQUIRED",
             "Cần hai tư thế khác nhau: ảnh 1 nhìn thẳng, ảnh 2 xoay nhẹ đầu sang một bên (không nghiêng điện thoại).",

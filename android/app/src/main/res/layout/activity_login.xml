@@ -55,12 +55,12 @@
                         android:background="@drawable/bg_navy_crest_circle">
 
                         <ImageView
-                            android:layout_width="32dp"
-                            android:layout_height="32dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
                             android:layout_gravity="center"
+                            android:padding="2dp"
                             android:contentDescription="@string/app_name"
-                            android:src="@drawable/ic_phl_shield"
-                            app:tint="@color/phl_gold_light" />
+                            android:src="@drawable/ic_tdtu_logo" />
                     </FrameLayout>
 
                     <LinearLayout
