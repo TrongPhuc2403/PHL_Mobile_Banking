@@ -1,7 +1,72 @@
+import http from 'http';
+import https from 'https';
 import { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
 import { listCustomerNotifications, markNotificationRead } from './notificationService';
+
+function postJsonRequest(
+  targetUrl: string,
+  headers: Record<string, string>,
+  payload: unknown,
+  rejectUnauthorized = true,
+): Promise<{ status: number; bodyText: string }> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(targetUrl);
+    const body = JSON.stringify(payload);
+    const transport = parsed.protocol === 'http:' ? http : https;
+    const req = transport.request(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
+        path: `${parsed.pathname}${parsed.search}`,
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Length': String(Buffer.byteLength(body)),
+        },
+        ...(parsed.protocol === 'https:' ? { rejectUnauthorized } : {}),
+        timeout: 20000,
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk.toString();
+        });
+        res.on('end', () => {
+          resolve({ status: res.statusCode || 500, bodyText: data });
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('AI request timed out'));
+    });
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+async function postJsonWithTlsFallback(
+  targetUrl: string,
+  headers: Record<string, string>,
+  payload: unknown,
+): Promise<{ status: number; bodyText: string }> {
+  try {
+    return await postJsonRequest(targetUrl, headers, payload, true);
+  } catch (err: any) {
+    const code = err?.code;
+    if (
+      code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' ||
+      code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' ||
+      code === 'SELF_SIGNED_CERT_IN_CHAIN'
+    ) {
+      return await postJsonRequest(targetUrl, headers, payload, false);
+    }
+    throw err;
+  }
+}
 
 interface BranchRow extends RowDataPacket {
   id: number;
@@ -188,65 +253,191 @@ const ACTION_CATALOG: Record<ActionToken, ActionSuggestion> = {
 const ACTION_TOKEN_REGEX =
   /\[(ACTION_TRANSFER|ACTION_PAY_BILL|ACTION_TOPUP|ACTION_HISTORY|ACTION_SAVINGS|ACTION_MORTGAGE|ACTION_MAP|ACTION_PROFILE)\]/;
 
-export async function askAiAssistant(message: string) {
-  const lower = message.toLowerCase();
+async function loadLiveBankingContext() {
+  try {
+    const [savingsRows] = await pool.query<RowDataPacket[]>(
+      'SELECT DISTINCT termMonths, interestRate, productType FROM SavingsAccount ORDER BY termMonths ASC LIMIT 5',
+    );
+    const [loanRows] = await pool.query<RowDataPacket[]>(
+      'SELECT DISTINCT interestRate, termMonths, repaymentCycle FROM MortgageLoan ORDER BY interestRate ASC LIMIT 5',
+    );
+    const [branchRows] = await pool.query<RowDataPacket[]>(
+      'SELECT branchName, address FROM BranchLocation ORDER BY id ASC LIMIT 4',
+    );
+    return { savingsRows, loanRows, branchRows };
+  } catch {
+    return { savingsRows: [], loanRows: [], branchRows: [] };
+  }
+}
 
-  let suggestedAction: ActionSuggestion | null = null;
-  let fallbackReply =
-    'Tôi có thể hỗ trợ bạn tra cứu số dư, hướng dẫn chuyển khoản, thanh toán hóa đơn, nạp tiền điện thoại, xem lịch sử giao dịch hoặc tìm chi nhánh PHL Bank gần nhất.';
+async function buildSmartLocalReply(message: string): Promise<{
+  reply: string;
+  suggestedAction: ActionSuggestion | null;
+}> {
+  const lower = message.toLowerCase();
+  const { savingsRows, loanRows, branchRows } = await loadLiveBankingContext();
+
+  const savingsSummary =
+    savingsRows.length > 0
+      ? savingsRows
+          .map((r) => `kỳ hạn ${r.termMonths} tháng: ${Number(r.interestRate).toFixed(2)}%/năm`)
+          .join(', ')
+      : 'kỳ hạn 6 tháng: 5.50%/năm, kỳ hạn 12 tháng: 5.80%/năm';
+
+  const loanSummary =
+    loanRows.length > 0
+      ? loanRows
+          .map((r) => `${Number(r.interestRate).toFixed(2)}%/năm (${r.termMonths} tháng)`)
+          .join(', ')
+      : '7.90%/năm (60 tháng) đến 8.20%/năm (120 tháng)';
+
+  if (
+    lower.includes('lãi suất') ||
+    lower.includes('lãi xuất') ||
+    lower.includes('lai suat') ||
+    lower.includes('tiết kiệm') ||
+    lower.includes('tiet kiem') ||
+    lower.includes('gửi lãi')
+  ) {
+    if (lower.includes('vay') || lower.includes('thế chấp')) {
+      return {
+        suggestedAction: ACTION_CATALOG['[ACTION_MORTGAGE]'],
+        reply: `Lãi suất vay thế chấp hiện hành tại PHL Bank đang áp dụng từ ${loanSummary}, tính theo dư nợ giảm dần và trả định kỳ hàng tháng. Bạn có thể xem chi tiết từng kỳ gốc/lãi và thanh toán trực tiếp trong mục Khoản vay thế chấp.`,
+      };
+    }
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_SAVINGS]'],
+      reply: `Lãi suất tiết kiệm trực tuyến PHL Bank hiện tại đang áp dụng: ${savingsSummary}. Lãi suất vay thế chấp tham khảo là ${loanSummary}. Bạn có thể mở mục Tài khoản tiết kiệm để theo dõi số dư, kỳ hạn và tiền lãi dự kiến theo từng sổ.`,
+    };
+  }
+
+  if (
+    lower.includes('vay') ||
+    lower.includes('thế chấp') ||
+    lower.includes('trả nợ') ||
+    lower.includes('kỳ trả')
+  ) {
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_MORTGAGE]'],
+      reply: `Khoản vay thế chấp tại PHL Bank áp dụng lãi suất ${loanSummary}, tính lãi trên dư nợ gốc giảm dần. Sau khi bạn thanh toán xong một kỳ (xác thực OTP qua email), hệ thống sẽ tự động cập nhật dư nợ và tạo kỳ trả nợ tiếp theo trong Lịch trả nợ.`,
+    };
+  }
 
   if (
     lower.includes('lịch sử') ||
     lower.includes('giao dịch') ||
     lower.includes('tháng này') ||
-    lower.includes('sao kê')
+    lower.includes('sao kê') ||
+    lower.includes('biến động') ||
+    lower.includes('số dư')
   ) {
-    suggestedAction = ACTION_CATALOG['[ACTION_HISTORY]'];
-    fallbackReply =
-      'Bạn có thể xem chi tiết biến động số dư và lịch sử giao dịch theo từng tài khoản trong mục Lịch sử giao dịch.';
-  } else if (lower.includes('chuyển') || lower.includes('gửi tiền')) {
-    suggestedAction = ACTION_CATALOG['[ACTION_TRANSFER]'];
-    fallbackReply =
-      'Để đảm bảo an toàn, bạn vui lòng thực hiện chuyển tiền trực tiếp tại màn hình Chuyển khoản. Lưu ý giao dịch trên 10.000.000 VNĐ cần xác minh eKYC trước khi nhập OTP.';
-  } else if (
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_HISTORY]'],
+      reply:
+        'Bạn có thể kiểm tra số dư khả dụng, biến động số dư theo thời gian thực và sao kê chi tiết từng giao dịch (kèm mã tra cứu) ngay tại mục Lịch sử giao dịch.',
+    };
+  }
+
+  if (
+    lower.includes('chuyển') ||
+    lower.includes('gửi tiền') ||
+    lower.includes('napas') ||
+    lower.includes('hạn mức') ||
+    lower.includes('phí')
+  ) {
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_TRANSFER]'],
+      reply:
+        'PHL Bank hỗ trợ chuyển khoản nội bộ tức thì và chuyển nhanh liên ngân hàng Napas 24/7 (miễn phí giao dịch từ 500.000 VNĐ). Lưu ý: giao dịch trên 10.000.000 VNĐ bắt buộc xác minh khuôn mặt eKYC trước khi nhập mã OTP gửi về email (hiệu lực 2 phút).',
+    };
+  }
+
+  if (
     lower.includes('nạp') &&
     (lower.includes('điện thoại') || lower.includes('thẻ') || lower.includes('di động'))
   ) {
-    suggestedAction = ACTION_CATALOG['[ACTION_TOPUP]'];
-    fallbackReply =
-      'Bạn có thể nạp tiền điện thoại nhanh chóng cho các nhà mạng ngay trong mục Nạp tiền điện thoại.';
-  } else if (
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_TOPUP]'],
+      reply:
+        'Bạn có thể nạp tiền điện thoại trực tiếp cho các nhà mạng (Viettel, Mobifone, Vinaphone...) với nhiều mệnh giá và xác thực OTP qua email tại mục Nạp tiền điện thoại.',
+    };
+  }
+
+  if (
     lower.includes('hóa đơn') ||
     lower.includes('điện') ||
     lower.includes('nước') ||
-    lower.includes('vé')
+    lower.includes('vé') ||
+    lower.includes('phim') ||
+    lower.includes('khách sạn') ||
+    lower.includes('vnpay') ||
+    lower.includes('momo')
   ) {
-    suggestedAction = ACTION_CATALOG['[ACTION_PAY_BILL]'];
-    fallbackReply =
-      'PHL Bank hỗ trợ thanh toán hóa đơn điện, nước và các tiện ích khác ngay trong mục Thanh toán hóa đơn.';
-  } else if (lower.includes('tiết kiệm') || lower.includes('lãi suất')) {
-    suggestedAction = ACTION_CATALOG['[ACTION_SAVINGS]'];
-    fallbackReply =
-      'Bạn có thể theo dõi kỳ hạn, lãi suất và tiền lãi dự kiến trong mục Tài khoản tiết kiệm.';
-  } else if (lower.includes('vay') || lower.includes('thế chấp') || lower.includes('trả nợ')) {
-    suggestedAction = ACTION_CATALOG['[ACTION_MORTGAGE]'];
-    fallbackReply =
-      'Lịch trả nợ gốc và lãi từng kỳ được hiển thị chi tiết tại mục Khoản vay thế chấp.';
-  } else if (lower.includes('chi nhánh') || lower.includes('đường') || lower.includes('bản đồ')) {
-    suggestedAction = ACTION_CATALOG['[ACTION_MAP]'];
-    fallbackReply =
-      'Bạn có thể mở Bản đồ để xem chi nhánh PHL Bank gần nhất và chỉ dẫn đường đi bộ.';
-  } else if (
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_PAY_BILL]'],
+      reply:
+        'PHL Bank hỗ trợ thanh toán hóa đơn điện/nước, đặt vé máy bay, đặt phòng khách sạn, vé xem phim và thanh toán qua cổng VNPAY/MoMo ngay trong mục Tiện ích.',
+    };
+  }
+
+  if (
+    lower.includes('chi nhánh') ||
+    lower.includes('đường') ||
+    lower.includes('bản đồ') ||
+    lower.includes('địa chỉ') ||
+    lower.includes('giờ làm')
+  ) {
+    const branchText =
+      branchRows.length > 0
+        ? ` Một số điểm giao dịch gần đây: ${branchRows.map((b) => `${b.branchName} (${b.address})`).join('; ')}.`
+        : '';
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_MAP]'],
+      reply: `Các chi nhánh/PGD PHL Bank làm việc từ 08:00 - 17:00 (Thứ 2 - Thứ 6) và 08:00 - 12:00 (Thứ 7).${branchText} Bạn có thể mở Bản đồ để tìm chi nhánh gần nhất và xem chỉ dẫn đường đi.`,
+    };
+  }
+
+  if (
     lower.includes('hồ sơ') ||
     lower.includes('cá nhân') ||
     lower.includes('đổi mật khẩu') ||
+    lower.includes('quên mật khẩu') ||
     lower.includes('ekyc') ||
+    lower.includes('sinh trắc') ||
+    lower.includes('khuôn mặt') ||
+    lower.includes('otp') ||
     lower.includes('cccd')
   ) {
-    suggestedAction = ACTION_CATALOG['[ACTION_PROFILE]'];
-    fallbackReply =
-      'Bạn có thể xem và cập nhật thông tin liên hệ, bảo mật hoặc trạng thái eKYC tại mục Hồ sơ cá nhân.';
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_PROFILE]'],
+      reply:
+        'Tại mục Hồ sơ cá nhân, bạn có thể cập nhật email nhận OTP, đổi mật khẩu và đăng ký sinh trắc học khuôn mặt eKYC (xác nhận mật khẩu + OTP email + chụp 2 ảnh khuôn mặt). Sinh trắc học dùng để xác thực các giao dịch giá trị cao trên 10.000.000 VNĐ.',
+    };
   }
+
+  if (
+    lower.includes('xin chào') ||
+    lower.includes('hello') ||
+    lower.includes('hi ') ||
+    lower === 'hi' ||
+    lower.includes('chào') ||
+    lower.includes('bạn là ai') ||
+    lower.includes('giúp gì')
+  ) {
+    return {
+      suggestedAction: null,
+      reply: `Xin chào! Tôi là Trợ lý AI của PHL Mobile Banking. Tôi có thể tư vấn cho bạn về lãi suất tiết kiệm (${savingsSummary}), lãi suất vay thế chấp (${loanSummary}), chuyển khoản Napas 24/7, thanh toán hóa đơn/tiện ích, đăng ký eKYC và tìm chi nhánh gần nhất. Bạn muốn hỏi thông tin nào?`,
+    };
+  }
+
+  return {
+    suggestedAction: null,
+    reply: `Hiện tôi có thể hỗ trợ bạn chi tiết về: lãi suất tiết kiệm (${savingsSummary}), vay thế chấp (${loanSummary}), chuyển khoản & quy định eKYC trên 10 triệu, thanh toán hóa đơn/tiện ích, hoặc tìm chi nhánh PHL Bank gần nhất. Bạn hãy nêu rõ nội dung cần tra cứu nhé.`,
+  };
+}
+
+export async function askAiAssistant(message: string) {
+  const { reply: fallbackReply, suggestedAction } = await buildSmartLocalReply(message);
 
   if (!env.integrations.geminiApiKey || env.integrations.geminiApiKey.startsWith('your_')) {
     return {
@@ -260,6 +451,7 @@ export async function askAiAssistant(message: string) {
     'Bạn là trợ lý ngân hàng PHL Mobile Banking. Trả lời ngắn gọn, lịch sự bằng tiếng Việt, không dùng emoji. Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE].';
 
   try {
+<<<<<<< HEAD
     let rawAiText: string | undefined;
     const useOpenAiCompatible =
       env.integrations.geminiApiKey.startsWith('sk-') ||
@@ -314,6 +506,56 @@ export async function askAiAssistant(message: string) {
       } else {
         const errText = await response.text();
         console.error(`[Gemini API Error] HTTP ${response.status} ${response.statusText}:`, errText);
+=======
+    const systemPrompt =
+      'Bạn là trợ lý ngân hàng PHL Mobile Banking. Chỉ xuất ra câu trả lời cuối cùng bằng tiếng Việt tự nhiên, ngắn gọn, lịch sự, không dùng emoji và không kèm giải thích nội bộ hay tiếng Anh. Thông tin PHL Bank: tiết kiệm trực tuyến 6 tháng 5.5%/năm, 12 tháng 5.8%/năm; vay thế chấp 7.9%-8.2%/năm; miễn phí chuyển khoản nhanh Napas 24/7 từ 500.000 VNĐ; giao dịch trên 10.000.000 VNĐ cần eKYC khuôn mặt trước OTP email (hiệu lực 2 phút). Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE].';
+
+    const baseUrl = env.integrations.geminiBaseUrl;
+    const isGoogleNative = baseUrl.includes('generativelanguage.googleapis.com');
+
+    let rawAiText: string | undefined;
+    if (isGoogleNative) {
+      const endpoint = `${baseUrl}/v1beta/models/${env.integrations.geminiModel}:generateContent?key=${env.integrations.geminiApiKey}`;
+      const response = await postJsonWithTlsFallback(
+        endpoint,
+        { 'Content-Type': 'application/json' },
+        {
+          contents: [{ parts: [{ text: `${systemPrompt} Câu hỏi: ${message}` }] }],
+        },
+      );
+      if (response.status >= 200 && response.status < 300) {
+        const json = JSON.parse(response.bodyText) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        rawAiText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      } else {
+        console.error(`[AI API Error] HTTP ${response.status}:`, response.bodyText);
+      }
+    } else {
+      const endpoint = `${baseUrl}/v1/chat/completions`;
+      const response = await postJsonWithTlsFallback(
+        endpoint,
+        {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.integrations.geminiApiKey}`,
+        },
+        {
+          model: env.integrations.geminiModel,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: message },
+          ],
+          temperature: 0.4,
+        },
+      );
+      if (response.status >= 200 && response.status < 300) {
+        const json = JSON.parse(response.bodyText) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        rawAiText = json.choices?.[0]?.message?.content?.trim();
+      } else {
+        console.error(`[Vexon AI Error] HTTP ${response.status}:`, response.bodyText);
+>>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
       }
     }
 
@@ -326,11 +568,15 @@ export async function askAiAssistant(message: string) {
       return {
         reply: cleanReply,
         suggestedAction: resolvedAction,
+<<<<<<< HEAD
         source: 'GEMINI_API',
+=======
+        source: isGoogleNative ? 'GEMINI_API' : 'VEXON_GEMINI_API',
+>>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
       };
     }
   } catch (err) {
-    console.error('[Gemini API Exception]', err);
+    console.error('[AI Chatbot Exception]', err);
   }
 
   return {

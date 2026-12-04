@@ -42,10 +42,13 @@ export const env = {
     pass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''),
     fromName: process.env.SMTP_FROM_NAME || 'PHL Mobile Banking',
     fromEmail: process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || '',
+<<<<<<< HEAD
     from:
       process.env.SMTP_FROM ||
       (process.env.SMTP_USER
         ? `"${process.env.SMTP_FROM_NAME || 'PHL Mobile Banking'}" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`
         : 'no-reply@phlbank.tdtu.edu.vn'),
+=======
+>>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
   },
 };

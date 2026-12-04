@@ -98,9 +98,12 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                                 msg += " · Hết hạn sau " + expiresIn + " giây";
                             }
                         } else {
-                            msg = serverMessage != null && !serverMessage.trim().isEmpty()
-                                ? serverMessage
-                                : "Đã gửi mã OTP về số điện thoại đăng ký";
+                            Object maskedEmail = data.get("maskedEmail");
+                            msg = maskedEmail != null && !String.valueOf(maskedEmail).trim().isEmpty()
+                                ? "Đã gửi mã OTP tới email " + maskedEmail + ". Vui lòng kiểm tra hộp thư."
+                                : (serverMessage != null && !serverMessage.trim().isEmpty()
+                                    ? serverMessage
+                                    : "Đã gửi mã OTP tới email đăng ký. Vui lòng kiểm tra hộp thư.");
                         }
                         binding.tvOtpBanner.setText(msg);
                         binding.tvOtpBanner.setVisibility(View.VISIBLE);

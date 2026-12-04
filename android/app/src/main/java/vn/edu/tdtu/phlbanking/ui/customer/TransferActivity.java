@@ -1104,9 +1104,12 @@ public class TransferActivity extends AppCompatActivity {
                                 (expires == null ? "" : " · Hiệu lực " + expires + " giây") +
                                 ". Hãy nhập mã bên dưới.";
                         } else {
-                            banner = serverMessage == null || serverMessage.trim().isEmpty()
-                                ? "OTP đã được gửi. Nhập đủ 6 số để tiếp tục."
-                                : serverMessage.trim();
+                            Object maskedEmail = data.get("maskedEmail");
+                            banner = maskedEmail != null && !String.valueOf(maskedEmail).trim().isEmpty()
+                                ? "Mã OTP đã được gửi tới email " + maskedEmail + ". Nhập đủ 6 số để tiếp tục."
+                                : (serverMessage == null || serverMessage.trim().isEmpty()
+                                    ? "Mã OTP đã được gửi tới email đăng ký. Nhập đủ 6 số để tiếp tục."
+                                    : serverMessage.trim());
                         }
                         sheetBinding.tvOtpBanner.setText(banner);
                         sheetBinding.tvOtpBanner.setVisibility(View.VISIBLE);

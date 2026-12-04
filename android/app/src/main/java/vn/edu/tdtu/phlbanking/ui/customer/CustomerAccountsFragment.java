@@ -1268,9 +1268,12 @@ public class CustomerAccountsFragment extends Fragment {
                                 break;
                             }
                         }
+                        Object maskedEmail = data.get("maskedEmail");
                         String banner = preview != null
                             ? "MÔI TRƯỜNG DEV · OTP: " + preview + ". Hãy nhập mã bên dưới."
-                            : "OTP đã được gửi. Nhập đủ 6 số để thanh toán.";
+                            : (maskedEmail != null && !String.valueOf(maskedEmail).trim().isEmpty()
+                                ? "Mã OTP đã được gửi tới email " + maskedEmail + ". Nhập đủ 6 số để thanh toán."
+                                : "Mã OTP đã được gửi tới email đăng ký. Nhập đủ 6 số để thanh toán.");
                         sheetBinding.tvOtpBanner.setText(banner);
                         sheetBinding.tvOtpBanner.setVisibility(View.VISIBLE);
                         sheetBinding.tvSecurityProgress.setText("OTP đã được yêu cầu. Nhập mã để tiếp tục.");

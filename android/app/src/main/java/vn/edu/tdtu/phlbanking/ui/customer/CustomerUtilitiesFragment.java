@@ -1118,8 +1118,11 @@ public class CustomerUtilitiesFragment extends Fragment {
                         Map<String, Object> d = r.body().data;
                         Object code = otpPreview(d);
                         Object exp = d.get("expiresInSeconds");
+                        Object maskedEmail = d.get("maskedEmail");
                         String msg = code != null ? "MÔI TRƯỜNG DEV · OTP: " + code + (exp == null ? "" : " · Hiệu lực " + exp + " giây")
-                            : r.body().message != null ? r.body().message : "OTP đã được gửi. Nhập mã để tiếp tục.";
+                            : (maskedEmail != null && !String.valueOf(maskedEmail).trim().isEmpty()
+                                ? "Mã OTP đã được gửi tới email " + maskedEmail + ". Nhập mã để tiếp tục."
+                                : (r.body().message != null ? r.body().message : "Mã OTP đã được gửi tới email đăng ký. Nhập mã để tiếp tục."));
                         sb.tvOtpBanner.setText(msg);
                         sb.tvOtpBanner.setVisibility(View.VISIBLE);
                         Toast.makeText(requireContext().getApplicationContext(), msg, Toast.LENGTH_LONG).show();
