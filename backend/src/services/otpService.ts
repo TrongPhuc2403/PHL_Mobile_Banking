@@ -4,6 +4,7 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
 import { AppError } from '../utils/errors';
+import { maskEmail, sendOtpEmail } from './emailService';
 
 interface OtpRow extends RowDataPacket {
   id: number;
@@ -24,6 +25,31 @@ export async function issueOtp(
   otpType: string,
   transactionId: number | null = null,
 ) {
+  let recipient: { email: string; fullName: string } | null = null;
+  if (env.smtp.enabled) {
+    const [profileRows] = await pool.query<RowDataPacket[]>(
+      `SELECT COALESCE(cp.email, op.email) AS email,
+              COALESCE(cp.fullName, op.fullName, ua.username) AS fullName
+       FROM UserAccount ua
+       LEFT JOIN CustomerProfile cp ON cp.userId = ua.id
+       LEFT JOIN OfficerProfile op ON op.userId = ua.id
+       WHERE ua.id = ? LIMIT 1`,
+      [userId],
+    );
+    const email = profileRows[0]?.email ? String(profileRows[0].email).trim() : '';
+    if (!email) {
+      throw new AppError(
+        400,
+        'EMAIL_NOT_CONFIGURED',
+        'Tài khoản chưa có địa chỉ email để nhận mã OTP.',
+      );
+    }
+    recipient = {
+      email,
+      fullName: String(profileRows[0]?.fullName || 'Quý khách'),
+    };
+  }
+
   const code = generateSixDigitOtp();
   const otpHash = await bcrypt.hash(code, 8);
 
@@ -40,6 +66,34 @@ export async function issueOtp(
   );
 
   const expiresInSeconds = env.security.otpExpiresMinutes * 60;
+  if (env.smtp.enabled && recipient) {
+    try {
+      await sendOtpEmail({
+        toEmail: recipient.email,
+        recipientName: recipient.fullName,
+        otpCode: code,
+        otpType,
+        expiresMinutes: env.security.otpExpiresMinutes,
+      });
+    } catch (error) {
+      await pool.query('UPDATE OTPVerification SET isUsed = TRUE WHERE id = ?', [result.insertId]);
+      console.error('[SMTP OTP Error]', error);
+      throw new AppError(
+        502,
+        'OTP_EMAIL_FAILED',
+        'Không thể gửi mã OTP qua email. Vui lòng thử lại sau.',
+      );
+    }
+
+    return {
+      otpId: result.insertId,
+      otpType,
+      expiresInSeconds,
+      deliveryChannel: 'EMAIL',
+      maskedEmail: maskEmail(recipient.email),
+    };
+  }
+
   const isSandbox = env.nodeEnv !== 'production';
   if (isSandbox) {
     console.info(`[SANDBOX OTP] userId=${userId} otpType=${otpType} code=${code}`);
@@ -49,7 +103,7 @@ export async function issueOtp(
     otpId: result.insertId,
     otpType,
     expiresInSeconds,
-    // Expose test OTP only outside production. Keep legacy preview for older clients.
+    // Expose test OTP only when SMTP is disabled (e.g. automated tests).
     debugOtp: isSandbox ? code : undefined,
     devOtpPreview: isSandbox ? code : undefined,
   };

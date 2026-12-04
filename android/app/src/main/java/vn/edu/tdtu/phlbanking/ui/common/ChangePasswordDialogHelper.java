@@ -75,7 +75,10 @@ public final class ChangePasswordDialogHelper {
                             if (value != null && !String.valueOf(value).isEmpty()) { otp = String.valueOf(value); break; }
                         }
                     }
-                    String message = "OTP đã được gửi. Vui lòng kiểm tra tin nhắn.";
+                    Object maskedEmail = data == null ? null : data.get("maskedEmail");
+                    String message = maskedEmail != null && !String.valueOf(maskedEmail).trim().isEmpty()
+                        ? "OTP đã được gửi tới email " + maskedEmail + ". Vui lòng kiểm tra hộp thư."
+                        : "OTP đã được gửi tới email đăng ký. Vui lòng kiểm tra hộp thư.";
                     if (otp != null) message += " Mã OTP thử nghiệm: " + otp;
                     Object expiry = data == null ? null : data.get("expiresInSeconds");
                     if (expiry != null) message += " (hiệu lực " + expiry + " giây)";

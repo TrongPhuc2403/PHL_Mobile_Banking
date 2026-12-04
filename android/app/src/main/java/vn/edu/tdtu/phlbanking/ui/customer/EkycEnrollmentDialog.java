@@ -127,9 +127,12 @@ public final class EkycEnrollmentDialog {
                         resendAt = now + 30_000;
                         expiresAt = now + seconds * 1000L;
                         Object preview = otpPreview(data);
+                        Object maskedEmail = data.get("maskedEmail");
                         otpNote =
                             preview == null
-                                ? "Nhập OTP đăng ký được gửi tới bạn."
+                                ? (maskedEmail != null && !String.valueOf(maskedEmail).trim().isEmpty()
+                                    ? "Mã OTP đăng ký đã được gửi tới email " + maskedEmail + ". Vui lòng kiểm tra hộp thư và nhập mã."
+                                    : "Mã OTP đăng ký đã được gửi tới email của bạn. Vui lòng kiểm tra hộp thư.")
                                 : "CHẾ ĐỘ DEV · OTP đăng ký: " +
                                   preview +
                                   ". Hãy nhập tay, chưa có SMS thật.";
