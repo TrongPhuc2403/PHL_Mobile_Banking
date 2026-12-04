@@ -38,6 +38,12 @@ public interface CustomerApiService {
     @GET("api/accounts/mortgages")
     Call<ApiResponse<List<CustomerModels.MortgageLoanItem>>> getMortgages();
 
+    @POST("api/accounts/savings")
+    Call<ApiResponse<Map<String, Object>>> openSavingsAccount(@Body Map<String, Object> body);
+
+    @POST("api/accounts/mortgages")
+    Call<ApiResponse<Map<String, Object>>> openMortgageLoan(@Body Map<String, Object> body);
+
     @GET("api/accounts/history")
     Call<ApiResponse<List<CustomerModels.HistoryItem>>> getHistory();
 

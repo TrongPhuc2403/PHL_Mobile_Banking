@@ -4,11 +4,7 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
 import { AppError } from '../utils/errors';
-<<<<<<< HEAD
-import { sendOtpEmail } from './emailService';
-=======
 import { maskEmail, sendOtpEmail } from './emailService';
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
 
 interface OtpRow extends RowDataPacket {
   id: number;
@@ -70,38 +66,6 @@ export async function issueOtp(
   );
 
   const expiresInSeconds = env.security.otpExpiresMinutes * 60;
-<<<<<<< HEAD
-  let emailSent = false;
-
-  if (env.smtp.enabled) {
-    try {
-      const [userRows] = await pool.query<RowDataPacket[]>(
-        `SELECT email, fullName
-         FROM CustomerProfile
-         WHERE userId = ?
-         LIMIT 1`,
-        [userId],
-      );
-      const email = userRows[0]?.email ? String(userRows[0].email).trim() : '';
-      const fullName = userRows[0]?.fullName ? String(userRows[0].fullName).trim() : 'Quý khách';
-      if (email) {
-        const result = await sendOtpEmail({
-          to: email,
-          customerName: fullName,
-          otpCode: code,
-          otpType,
-          expiresMinutes: env.security.otpExpiresMinutes,
-        });
-        emailSent = result.status === 'SENT';
-      }
-    } catch (err) {
-      console.warn('[OTP EMAIL] Không thể tra cứu/gửi email OTP:', (err as Error).message);
-    }
-  }
-
-  const exposeSandboxOtp = env.nodeEnv !== 'production' && !emailSent;
-  if (exposeSandboxOtp) {
-=======
   if (env.smtp.enabled && recipient) {
     try {
       await sendOtpEmail({
@@ -132,7 +96,6 @@ export async function issueOtp(
 
   const isSandbox = env.nodeEnv !== 'production';
   if (isSandbox) {
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
     console.info(`[SANDBOX OTP] userId=${userId} otpType=${otpType} code=${code}`);
   }
 
@@ -140,16 +103,9 @@ export async function issueOtp(
     otpId: result.insertId,
     otpType,
     expiresInSeconds,
-<<<<<<< HEAD
-    deliveryChannel: emailSent ? 'EMAIL' : 'SANDBOX',
-    // Expose test OTP only outside production and when real email was not sent.
-    debugOtp: exposeSandboxOtp ? code : undefined,
-    devOtpPreview: exposeSandboxOtp ? code : undefined,
-=======
     // Expose test OTP only when SMTP is disabled (e.g. automated tests).
     debugOtp: isSandbox ? code : undefined,
     devOtpPreview: isSandbox ? code : undefined,
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
   };
 }
 

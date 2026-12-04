@@ -15,10 +15,10 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         // IP Wi-Fi của máy tính để thiết bị Android thật kết nối trực tiếp tới Backend
-        buildConfigField "String", "BASE_URL", "\"http://192.168.0.106:8080/\""
+        buildConfigField "String", "BASE_URL", "\"http://172.20.10.2:8080/\""
     }
 
-    buildTypes {
+        buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

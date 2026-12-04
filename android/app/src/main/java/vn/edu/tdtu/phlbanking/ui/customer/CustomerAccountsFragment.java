@@ -176,6 +176,8 @@ public class CustomerAccountsFragment extends Fragment {
         binding = FragmentCustomerAccountsBinding.inflate(inflater, container, false);
         MotionHelper.staggerEntrance(binding.layoutAccountsHeader);
         setupHistory();
+        binding.btnOpenSavingsAccount.setOnClickListener(v -> openCreateSavingsDialog());
+        binding.btnOpenMortgageLoan.setOnClickListener(v -> openCreateMortgageDialog());
         Bundle args = getArguments();
         String sectionName = args == null ? null : args.getString(ARG_SECTION);
         Section section = sectionName == null ? null : Section.valueOf(sectionName);
@@ -1473,6 +1475,279 @@ public class CustomerAccountsFragment extends Fragment {
             MotionHelper.applyTactilePress(cb.getRoot());
             binding.containerAccountsVirtualCards.addView(cb.getRoot());
         }
+    }
+
+    private void openCreateSavingsDialog() {
+        if (!isAdded() || getContext() == null) return;
+        android.widget.LinearLayout root = new android.widget.LinearLayout(requireContext());
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad / 2, pad, 0);
+
+        android.widget.TextView tvHint = new android.widget.TextView(requireContext());
+        tvHint.setText("Số tiền gửi sẽ được trích từ Tài khoản Thanh toán (tối thiểu 1.000.000 VNĐ).");
+        tvHint.setTextSize(13f);
+        root.addView(tvHint);
+
+        com.google.android.material.textfield.TextInputLayout tilAmount =
+            new com.google.android.material.textfield.TextInputLayout(requireContext());
+        tilAmount.setHint("Số tiền gửi ban đầu (VNĐ)");
+        com.google.android.material.textfield.TextInputEditText edtAmount =
+            new com.google.android.material.textfield.TextInputEditText(requireContext());
+        edtAmount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        edtAmount.setText("10000000");
+        tilAmount.addView(edtAmount);
+        root.addView(tilAmount);
+
+        android.widget.Spinner spTerm = new android.widget.Spinner(requireContext());
+        final int[] terms = {3, 6, 12, 24};
+        String[] labels = {
+            "3 tháng · 4.50%/năm",
+            "6 tháng · 5.50%/năm",
+            "12 tháng · 5.80%/năm",
+            "24 tháng · 6.20%/năm",
+        };
+        spTerm.setAdapter(
+            new android.widget.ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_spinner_dropdown_item,
+                labels
+            )
+        );
+        spTerm.setSelection(2);
+        root.addView(spTerm);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Mở tài khoản tiết kiệm")
+            .setView(root)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Mở sổ", null)
+            .create();
+        dialog.setOnShowListener(d ->
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String raw = edtAmount.getText() == null ? "" : edtAmount.getText().toString().trim();
+                long deposit;
+                try {
+                    deposit = Long.parseLong(raw);
+                } catch (NumberFormatException e) {
+                    tilAmount.setError("Nhập số tiền hợp lệ");
+                    return;
+                }
+                if (deposit < 1_000_000L) {
+                    tilAmount.setError("Tối thiểu 1.000.000 VNĐ");
+                    return;
+                }
+                tilAmount.setError(null);
+                int termMonths = terms[spTerm.getSelectedItemPosition()];
+                Map<String, Object> body = new HashMap<>();
+                body.put("termMonths", termMonths);
+                body.put("initialDeposit", deposit);
+
+                v.setEnabled(false);
+                ApiClient.customerApi(requireContext())
+                    .openSavingsAccount(body)
+                    .enqueue(new Callback<ApiResponse<Map<String, Object>>>() {
+                        @Override
+                        public void onResponse(
+                            @NonNull Call<ApiResponse<Map<String, Object>>> call,
+                            @NonNull Response<ApiResponse<Map<String, Object>>> response
+                        ) {
+                            if (!isAdded()) return;
+                            v.setEnabled(true);
+                            if (response.isSuccessful() && response.body() != null) {
+                                dialog.dismiss();
+                                Toast.makeText(
+                                    requireContext(),
+                                    "Mở tài khoản tiết kiệm thành công!",
+                                    Toast.LENGTH_LONG
+                                ).show();
+                                loadData();
+                            } else {
+                                Toast.makeText(
+                                    requireContext(),
+                                    ApiErrors.message(response, "Không mở được tài khoản tiết kiệm"),
+                                    Toast.LENGTH_LONG
+                                ).show();
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(
+                            @NonNull Call<ApiResponse<Map<String, Object>>> call,
+                            @NonNull Throwable t
+                        ) {
+                            if (!isAdded()) return;
+                            v.setEnabled(true);
+                            Toast.makeText(requireContext(), "Lỗi kết nối máy chủ", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+            })
+        );
+        dialog.show();
+    }
+
+    private void openCreateMortgageDialog() {
+        if (!isAdded() || getContext() == null) return;
+        long existingUnpaidLoan = 0L;
+        for (CustomerModels.BankAccountItem item : filterAccounts) {
+            if (
+                "MORTGAGE".equalsIgnoreCase(item.accountType) &&
+                item.remainingPrincipal != null &&
+                item.remainingPrincipal > 0L
+            ) {
+                existingUnpaidLoan += item.remainingPrincipal;
+            }
+        }
+        final boolean hasExistingLoan = existingUnpaidLoan > 0L;
+
+        android.widget.LinearLayout root = new android.widget.LinearLayout(requireContext());
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad / 2, pad, 0);
+
+        final android.widget.CheckBox chkSettleOld = new android.widget.CheckBox(requireContext());
+        if (hasExistingLoan) {
+            android.widget.TextView tvWarn = new android.widget.TextView(requireContext());
+            tvWarn.setText(
+                "Bạn đang có khoản vay cũ còn dư nợ: " +
+                CurrencyUtils.formatVnd(existingUnpaidLoan) +
+                ". Để tạo khoản vay mới, hệ thống sẽ trích từ TK Thanh toán để tất toán khoản vay cũ."
+            );
+            tvWarn.setTextColor(ContextCompat.getColor(requireContext(), R.color.phl_danger));
+            tvWarn.setTextSize(13f);
+            root.addView(tvWarn);
+
+            chkSettleOld.setText(
+                "Đồng ý tất toán khoản vay cũ (" + CurrencyUtils.formatVnd(existingUnpaidLoan) + ")"
+            );
+            chkSettleOld.setChecked(false);
+            root.addView(chkSettleOld);
+        }
+
+        com.google.android.material.textfield.TextInputLayout tilAmount =
+            new com.google.android.material.textfield.TextInputLayout(requireContext());
+        tilAmount.setHint("Số tiền vay (VNĐ, tối thiểu 10.000.000)");
+        com.google.android.material.textfield.TextInputEditText edtAmount =
+            new com.google.android.material.textfield.TextInputEditText(requireContext());
+        edtAmount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        edtAmount.setText("100000000");
+        tilAmount.addView(edtAmount);
+        root.addView(tilAmount);
+
+        com.google.android.material.textfield.TextInputLayout tilCollateral =
+            new com.google.android.material.textfield.TextInputLayout(requireContext());
+        tilCollateral.setHint("Tài sản thế chấp");
+        com.google.android.material.textfield.TextInputEditText edtCollateral =
+            new com.google.android.material.textfield.TextInputEditText(requireContext());
+        edtCollateral.setText("Căn hộ chung cư TP.HCM");
+        tilCollateral.addView(edtCollateral);
+        root.addView(tilCollateral);
+
+        android.widget.Spinner spTerm = new android.widget.Spinner(requireContext());
+        final int[] terms = {12, 24, 36, 60, 120};
+        String[] labels = {
+            "12 tháng · 7.50%/năm",
+            "24 tháng · 7.50%/năm",
+            "36 tháng · 7.50%/năm",
+            "60 tháng · 7.90%/năm",
+            "120 tháng · 8.20%/năm",
+        };
+        spTerm.setAdapter(
+            new android.widget.ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_spinner_dropdown_item,
+                labels
+            )
+        );
+        spTerm.setSelection(3);
+        root.addView(spTerm);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Tạo khoản vay thế chấp")
+            .setView(root)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Tạo khoản vay", null)
+            .create();
+        dialog.setOnShowListener(d ->
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String raw = edtAmount.getText() == null ? "" : edtAmount.getText().toString().trim();
+                String collateral =
+                    edtCollateral.getText() == null ? "" : edtCollateral.getText().toString().trim();
+                long loanAmount;
+                try {
+                    loanAmount = Long.parseLong(raw);
+                } catch (NumberFormatException e) {
+                    tilAmount.setError("Nhập số tiền vay hợp lệ");
+                    return;
+                }
+                if (loanAmount < 10_000_000L) {
+                    tilAmount.setError("Tối thiểu 10.000.000 VNĐ");
+                    return;
+                }
+                if (collateral.length() < 3) {
+                    tilCollateral.setError("Nhập thông tin tài sản thế chấp");
+                    return;
+                }
+                if (hasExistingLoan && !chkSettleOld.isChecked()) {
+                    Toast.makeText(
+                        requireContext(),
+                        "Vui lòng xác nhận tất toán khoản vay cũ trước khi vay mới",
+                        Toast.LENGTH_LONG
+                    ).show();
+                    return;
+                }
+                tilAmount.setError(null);
+                tilCollateral.setError(null);
+
+                Map<String, Object> body = new HashMap<>();
+                body.put("loanAmount", loanAmount);
+                body.put("termMonths", terms[spTerm.getSelectedItemPosition()]);
+                body.put("collateralInfo", collateral);
+                if (hasExistingLoan) {
+                    body.put("settleExistingLoan", true);
+                }
+
+                v.setEnabled(false);
+                ApiClient.customerApi(requireContext())
+                    .openMortgageLoan(body)
+                    .enqueue(new Callback<ApiResponse<Map<String, Object>>>() {
+                        @Override
+                        public void onResponse(
+                            @NonNull Call<ApiResponse<Map<String, Object>>> call,
+                            @NonNull Response<ApiResponse<Map<String, Object>>> response
+                        ) {
+                            if (!isAdded()) return;
+                            v.setEnabled(true);
+                            if (response.isSuccessful() && response.body() != null) {
+                                dialog.dismiss();
+                                Toast.makeText(
+                                    requireContext(),
+                                    "Tạo khoản vay thành công!",
+                                    Toast.LENGTH_LONG
+                                ).show();
+                                loadData();
+                            } else {
+                                Toast.makeText(
+                                    requireContext(),
+                                    ApiErrors.message(response, "Không tạo được khoản vay"),
+                                    Toast.LENGTH_LONG
+                                ).show();
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(
+                            @NonNull Call<ApiResponse<Map<String, Object>>> call,
+                            @NonNull Throwable t
+                        ) {
+                            if (!isAdded()) return;
+                            v.setEnabled(true);
+                            Toast.makeText(requireContext(), "Lỗi kết nối máy chủ", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+            })
+        );
+        dialog.show();
     }
 
     private String safe(String s) {

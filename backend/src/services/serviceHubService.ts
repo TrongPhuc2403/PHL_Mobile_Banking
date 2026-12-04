@@ -270,7 +270,95 @@ async function loadLiveBankingContext() {
   }
 }
 
-async function buildSmartLocalReply(message: string): Promise<{
+interface CustomerFinancialContext {
+  checkingBalance: number | null;
+  checkingAccountNumber: string | null;
+  monthlyStats: Array<{
+    ym: string;
+    totalIn: number;
+    totalOut: number;
+    txCount: number;
+  }>;
+  recentTxSummaries: string[];
+}
+
+function formatVndText(amount: number): string {
+  return `${Math.round(amount).toLocaleString('vi-VN')} VNĐ`;
+}
+
+async function loadCustomerFinancialContext(
+  customerId?: number,
+): Promise<CustomerFinancialContext> {
+  if (!customerId) {
+    return {
+      checkingBalance: null,
+      checkingAccountNumber: null,
+      monthlyStats: [],
+      recentTxSummaries: [],
+    };
+  }
+  try {
+    const [accRows] = await pool.query<RowDataPacket[]>(
+      `SELECT accountNumber, availableBalance
+       FROM BankAccount
+       WHERE customerId = ? AND accountType = 'CHECKING'
+       ORDER BY id ASC LIMIT 1`,
+      [customerId],
+    );
+    const [monthRows] = await pool.query<RowDataPacket[]>(
+      `SELECT DATE_FORMAT(bf.timestamp, '%Y-%m') AS ym,
+              SUM(CASE WHEN bf.type = 'CREDIT' THEN ABS(bf.changeAmount) ELSE 0 END) AS totalIn,
+              SUM(CASE WHEN bf.type = 'DEBIT' THEN ABS(bf.changeAmount) ELSE 0 END) AS totalOut,
+              COUNT(*) AS txCount
+       FROM BalanceFluctuation bf
+       JOIN BankAccount ba ON ba.id = bf.bankAccountId
+       WHERE ba.customerId = ?
+       GROUP BY ym
+       ORDER BY ym DESC
+       LIMIT 6`,
+      [customerId],
+    );
+    const [recentRows] = await pool.query<RowDataPacket[]>(
+      `SELECT bf.type, bf.changeAmount, bf.timestamp, t.content, t.toAccName
+       FROM BalanceFluctuation bf
+       JOIN BankAccount ba ON ba.id = bf.bankAccountId
+       JOIN Transaction t ON t.id = bf.transactionId
+       WHERE ba.customerId = ?
+       ORDER BY bf.timestamp DESC, bf.id DESC
+       LIMIT 5`,
+      [customerId],
+    );
+
+    return {
+      checkingBalance: accRows[0] ? Number(accRows[0].availableBalance) : null,
+      checkingAccountNumber: accRows[0] ? String(accRows[0].accountNumber) : null,
+      monthlyStats: monthRows.map((r) => ({
+        ym: String(r.ym),
+        totalIn: Number(r.totalIn || 0),
+        totalOut: Number(r.totalOut || 0),
+        txCount: Number(r.txCount || 0),
+      })),
+      recentTxSummaries: recentRows.map((r) => {
+        const sign = r.type === 'CREDIT' ? '+' : '-';
+        const amt = formatVndText(Math.abs(Number(r.changeAmount || 0)));
+        const desc = r.content || r.toAccName || 'Giao dịch';
+        return `${sign}${amt} (${desc})`;
+      }),
+    };
+  } catch {
+    return {
+      checkingBalance: null,
+      checkingAccountNumber: null,
+      monthlyStats: [],
+      recentTxSummaries: [],
+    };
+  }
+}
+
+async function buildSmartLocalReply(
+  message: string,
+  customerCtx: CustomerFinancialContext,
+): Promise<{
   reply: string;
   suggestedAction: ActionSuggestion | null;
 }> {
@@ -290,6 +378,51 @@ async function buildSmartLocalReply(message: string): Promise<{
           .map((r) => `${Number(r.interestRate).toFixed(2)}%/năm (${r.termMonths} tháng)`)
           .join(', ')
       : '7.90%/năm (60 tháng) đến 8.20%/năm (120 tháng)';
+
+  if (
+    lower.includes('chi tiêu') ||
+    lower.includes('chi tieu') ||
+    lower.includes('tổng hợp') ||
+    lower.includes('tong hop') ||
+    lower.includes('thu chi') ||
+    lower.includes('thống kê') ||
+    lower.includes('thong ke') ||
+    lower.includes('tiền ra') ||
+    lower.includes('tiền vào') ||
+    lower.includes('số dư') ||
+    lower.includes('so du')
+  ) {
+    const monthMatch = lower.match(/tháng\s*(\d{1,2})|thang\s*(\d{1,2})/);
+    const now = new Date();
+    const targetMonth = monthMatch
+      ? Number(monthMatch[1] || monthMatch[2])
+      : now.getMonth() + 1;
+    const targetYear = now.getFullYear();
+    const targetYm = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
+    const stat = customerCtx.monthlyStats.find((s) => s.ym === targetYm);
+
+    const balancePart =
+      customerCtx.checkingBalance !== null
+        ? `Số dư khả dụng TK ${customerCtx.checkingAccountNumber}: ${formatVndText(customerCtx.checkingBalance)}. `
+        : '';
+
+    if (stat) {
+      return {
+        suggestedAction: ACTION_CATALOG['[ACTION_HISTORY]'],
+        reply: `${balancePart}Trong tháng ${targetMonth}/${targetYear}, bạn có ${stat.txCount} giao dịch: tổng chi (tiền ra) ${formatVndText(stat.totalOut)}, tổng thu (tiền vào) ${formatVndText(stat.totalIn)}.`,
+      };
+    }
+
+    const latest = customerCtx.monthlyStats[0];
+    const latestNote = latest
+      ? ` Kỳ gần nhất có giao dịch là ${latest.ym} (chi ${formatVndText(latest.totalOut)}, thu ${formatVndText(latest.totalIn)}, ${latest.txCount} giao dịch).`
+      : '';
+
+    return {
+      suggestedAction: ACTION_CATALOG['[ACTION_HISTORY]'],
+      reply: `${balancePart}Trong tháng ${targetMonth}/${targetYear} hiện chưa phát sinh giao dịch nào (chi tiêu 0 VNĐ).${latestNote}`,
+    };
+  }
 
   if (
     lower.includes('lãi suất') ||
@@ -436,8 +569,12 @@ async function buildSmartLocalReply(message: string): Promise<{
   };
 }
 
-export async function askAiAssistant(message: string) {
-  const { reply: fallbackReply, suggestedAction } = await buildSmartLocalReply(message);
+export async function askAiAssistant(message: string, customerId?: number) {
+  const customerCtx = await loadCustomerFinancialContext(customerId);
+  const { reply: fallbackReply, suggestedAction } = await buildSmartLocalReply(
+    message,
+    customerCtx,
+  );
 
   if (!env.integrations.geminiApiKey || env.integrations.geminiApiKey.startsWith('your_')) {
     return {
@@ -447,68 +584,24 @@ export async function askAiAssistant(message: string) {
     };
   }
 
-  const systemInstruction =
-    'Bạn là trợ lý ngân hàng PHL Mobile Banking. Trả lời ngắn gọn, lịch sự bằng tiếng Việt, không dùng emoji. Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE].';
+  const customerContextNote =
+    customerCtx.checkingBalance !== null
+      ? ` Dữ liệu khách hàng hiện tại: TK ${customerCtx.checkingAccountNumber} số dư ${formatVndText(customerCtx.checkingBalance)}; thống kê theo tháng: ${
+          customerCtx.monthlyStats.length > 0
+            ? customerCtx.monthlyStats
+                .map(
+                  (s) =>
+                    `${s.ym}: thu ${formatVndText(s.totalIn)}, chi ${formatVndText(s.totalOut)} (${s.txCount} GD)`,
+                )
+                .join('; ')
+            : 'chưa có giao dịch'
+        }.`
+      : '';
 
   try {
-<<<<<<< HEAD
-    let rawAiText: string | undefined;
-    const useOpenAiCompatible =
-      env.integrations.geminiApiKey.startsWith('sk-') ||
-      (Boolean(env.integrations.geminiBaseUrl) &&
-        !env.integrations.geminiBaseUrl.includes('googleapis.com'));
-
-    if (useOpenAiCompatible) {
-      const endpoint = `${env.integrations.geminiBaseUrl}/v1/chat/completions`;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.integrations.geminiApiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.integrations.geminiModel,
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: message },
-          ],
-        }),
-      });
-
-      if (response.ok) {
-        const json = (await response.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        rawAiText = json.choices?.[0]?.message?.content?.trim();
-      } else {
-        const errText = await response.text();
-        console.error(`[AI Proxy Error] HTTP ${response.status} ${response.statusText}:`, errText);
-      }
-    } else {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${env.integrations.geminiModel}:generateContent?key=${env.integrations.geminiApiKey}`;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [{ text: `${systemInstruction} Câu hỏi: ${message}` }],
-            },
-          ],
-        }),
-      });
-
-      if (response.ok) {
-        const json = (await response.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        rawAiText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      } else {
-        const errText = await response.text();
-        console.error(`[Gemini API Error] HTTP ${response.status} ${response.statusText}:`, errText);
-=======
     const systemPrompt =
-      'Bạn là trợ lý ngân hàng PHL Mobile Banking. Chỉ xuất ra câu trả lời cuối cùng bằng tiếng Việt tự nhiên, ngắn gọn, lịch sự, không dùng emoji và không kèm giải thích nội bộ hay tiếng Anh. Thông tin PHL Bank: tiết kiệm trực tuyến 6 tháng 5.5%/năm, 12 tháng 5.8%/năm; vay thế chấp 7.9%-8.2%/năm; miễn phí chuyển khoản nhanh Napas 24/7 từ 500.000 VNĐ; giao dịch trên 10.000.000 VNĐ cần eKYC khuôn mặt trước OTP email (hiệu lực 2 phút). Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE].';
+      'Bạn là trợ lý ngân hàng PHL Mobile Banking. Chỉ xuất ra câu trả lời cuối cùng bằng tiếng Việt tự nhiên, ngắn gọn, lịch sự, không dùng emoji và không kèm giải thích nội bộ hay tiếng Anh. Thông tin PHL Bank: tiết kiệm trực tuyến 6 tháng 5.5%/năm, 12 tháng 5.8%/năm; vay thế chấp 7.9%-8.2%/năm; miễn phí chuyển khoản nhanh Napas 24/7 từ 500.000 VNĐ; giao dịch trên 10.000.000 VNĐ cần eKYC khuôn mặt trước OTP email (hiệu lực 2 phút). Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE].' +
+      customerContextNote;
 
     const baseUrl = env.integrations.geminiBaseUrl;
     const isGoogleNative = baseUrl.includes('generativelanguage.googleapis.com');
@@ -555,7 +648,6 @@ export async function askAiAssistant(message: string) {
         rawAiText = json.choices?.[0]?.message?.content?.trim();
       } else {
         console.error(`[Vexon AI Error] HTTP ${response.status}:`, response.bodyText);
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
       }
     }
 
@@ -568,11 +660,7 @@ export async function askAiAssistant(message: string) {
       return {
         reply: cleanReply,
         suggestedAction: resolvedAction,
-<<<<<<< HEAD
-        source: 'GEMINI_API',
-=======
         source: isGoogleNative ? 'GEMINI_API' : 'VEXON_GEMINI_API',
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
       };
     }
   } catch (err) {

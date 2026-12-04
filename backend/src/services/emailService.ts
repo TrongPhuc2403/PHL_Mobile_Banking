@@ -1,5 +1,4 @@
-<<<<<<< HEAD
-import nodemailer from 'nodemailer';
+import nodemailer, { Transporter } from 'nodemailer';
 import { env } from '../config/env';
 
 export interface ReceiptEmailPayload {
@@ -32,16 +31,31 @@ export interface OtpEmailPayload {
   expiresMinutes: number;
 }
 
-function createTransporter() {
-  return nodemailer.createTransport({
-    host: env.smtp.host,
-    port: env.smtp.port,
-    secure: env.smtp.secure,
-    auth: {
-      user: env.smtp.user,
-      pass: env.smtp.pass,
-    },
-  });
+let cachedTransporter: Transporter | null = null;
+
+function getTransporter(): Transporter {
+  if (!cachedTransporter) {
+    cachedTransporter = nodemailer.createTransport({
+      host: env.smtp.host,
+      port: env.smtp.port,
+      secure: env.smtp.secure,
+      auth: {
+        user: env.smtp.user,
+        pass: env.smtp.pass,
+      },
+    });
+  }
+  return cachedTransporter;
+}
+
+export function maskEmail(email: string): string {
+  const trimmed = email.trim();
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex <= 1) return trimmed;
+  const local = trimmed.slice(0, atIndex);
+  const domain = trimmed.slice(atIndex);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***${domain}`;
 }
 
 function formatVnd(amount: number): string {
@@ -113,44 +127,8 @@ function buildReceiptHtml(payload: ReceiptEmailPayload): string {
       Email này được gửi tự động từ hệ thống PHL Mobile Banking. Quý khách có thể tra cứu lại biên lai bất cứ lúc nào trong mục Lịch sử giao dịch trên ứng dụng.
     </div>
   </div>
-=======
-import nodemailer, { Transporter } from 'nodemailer';
-import { env } from '../config/env';
-
-let cachedTransporter: Transporter | null = null;
-
-function getTransporter(): Transporter {
-  if (!cachedTransporter) {
-    cachedTransporter = nodemailer.createTransport({
-      host: env.smtp.host,
-      port: env.smtp.port,
-      secure: env.smtp.secure,
-      auth: {
-        user: env.smtp.user,
-        pass: env.smtp.pass,
-      },
-    });
-  }
-  return cachedTransporter;
-}
-
-export function maskEmail(email: string): string {
-  const trimmed = email.trim();
-  const atIndex = trimmed.indexOf('@');
-  if (atIndex <= 1) return trimmed;
-  const local = trimmed.slice(0, atIndex);
-  const domain = trimmed.slice(atIndex);
-  const visible = local.slice(0, Math.min(2, local.length));
-  return `${visible}***${domain}`;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+</body>
+</html>`;
 }
 
 function resolveOtpPurposeLabel(otpType: string): string {
@@ -275,12 +253,10 @@ function buildOtpEmailHtml(params: {
       </td>
     </tr>
   </table>
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
 </body>
 </html>`;
 }
 
-<<<<<<< HEAD
 export async function sendReceiptEmail(payload: ReceiptEmailPayload): Promise<EmailSendResult> {
   if (!env.smtp.enabled) {
     console.info(
@@ -290,7 +266,7 @@ export async function sendReceiptEmail(payload: ReceiptEmailPayload): Promise<Em
   }
 
   try {
-    const transporter = createTransporter();
+    const transporter = getTransporter();
 
     await transporter.sendMail({
       from: env.smtp.from,
@@ -307,47 +283,6 @@ export async function sendReceiptEmail(payload: ReceiptEmailPayload): Promise<Em
   }
 }
 
-function buildOtpHtml(payload: OtpEmailPayload): string {
-  return `<!DOCTYPE html>
-<html lang="vi">
-<head><meta charset="UTF-8" /></head>
-<body style="margin:0;padding:24px;background:#F4F6FA;font-family:Arial,Helvetica,sans-serif;">
-  <div style="max-width:520px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #DCE3F0;">
-    <div style="background:#0F2347;padding:22px 26px;color:#FFFFFF;">
-      <div style="font-size:11px;letter-spacing:1.6px;color:#E5C158;font-weight:700;">PHL PRIVATE BANKING · TDTU</div>
-      <h2 style="margin:8px 0 4px;font-size:20px;">Mã xác thực OTP</h2>
-      <div style="font-size:13px;color:#CBD5E1;">Xin chào ${escapeHtml(payload.customerName)}</div>
-    </div>
-    <div style="padding:26px;text-align:center;">
-      <div style="font-size:13px;color:#475569;">Mã OTP xác nhận thao tác (${escapeHtml(payload.otpType)}) của Quý khách là:</div>
-      <div style="margin:18px auto;display:inline-block;padding:14px 28px;border-radius:10px;background:#F1F5F9;border:1px dashed #0F2347;font-size:32px;font-weight:800;letter-spacing:6px;color:#0F2347;">${escapeHtml(payload.otpCode)}</div>
-      <div style="font-size:12px;color:#64748B;">Mã có hiệu lực trong <strong>${payload.expiresMinutes} phút</strong>. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.</div>
-    </div>
-  </div>
-</body>
-</html>`;
-}
-
-export async function sendOtpEmail(payload: OtpEmailPayload): Promise<EmailSendResult> {
-  if (!env.smtp.enabled) {
-    return { status: 'SKIPPED', error: 'SMTP_NOT_CONFIGURED' };
-  }
-
-  try {
-    const transporter = createTransporter();
-    await transporter.sendMail({
-      from: env.smtp.from,
-      to: payload.to,
-      subject: `[PHL Bank] Mã OTP xác thực: ${payload.otpCode}`,
-      html: buildOtpHtml(payload),
-    });
-    return { status: 'SENT' };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown SMTP error';
-    console.error(`[OTP EMAIL FAILED] -> ${payload.to}: ${message}`);
-    return { status: 'FAILED', error: message };
-  }
-=======
 export async function sendOtpEmail(params: {
   toEmail: string;
   recipientName: string;
@@ -383,5 +318,4 @@ export async function sendOtpEmail(params: {
     text,
     html,
   });
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
 }

@@ -26,8 +26,17 @@ export const env = {
   },
   integrations: {
     geminiApiKey: process.env.GEMINI_API_KEY || '',
-    geminiBaseUrl: (process.env.GEMINI_BASE_URL || 'https://api.vexonshop.shop').replace(/\/+$/, ''),
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
+    geminiBaseUrl: (
+      process.env.GEMINI_BASE_URL ||
+      ((process.env.GEMINI_API_KEY || '').startsWith('AIza')
+        ? 'https://generativelanguage.googleapis.com'
+        : 'https://api.vexonshop.shop')
+    ).replace(/\/+$/, ''),
+    geminiModel:
+      process.env.GEMINI_MODEL ||
+      ((process.env.GEMINI_API_KEY || '').startsWith('AIza')
+        ? 'gemini-2.5-flash'
+        : 'gemini-4-hydrogen'),
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
   },
   smtp: {
@@ -42,13 +51,10 @@ export const env = {
     pass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''),
     fromName: process.env.SMTP_FROM_NAME || 'PHL Mobile Banking',
     fromEmail: process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || '',
-<<<<<<< HEAD
     from:
       process.env.SMTP_FROM ||
       (process.env.SMTP_USER
         ? `"${process.env.SMTP_FROM_NAME || 'PHL Mobile Banking'}" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`
         : 'no-reply@phlbank.tdtu.edu.vn'),
-=======
->>>>>>> 2397a92976c010551e21fc6f1d0224e368ca9ee0
   },
 };

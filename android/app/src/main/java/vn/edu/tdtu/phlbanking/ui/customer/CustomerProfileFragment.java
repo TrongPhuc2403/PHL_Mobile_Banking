@@ -325,14 +325,12 @@ public class CustomerProfileFragment extends Fragment {
                     @NonNull Call<ApiResponse<CustomerModels.NotificationsResponse>> call,
                     @NonNull Response<ApiResponse<CustomerModels.NotificationsResponse>> response
                 ) {
-                    if (
-                        !isAdded() ||
-                        binding == null ||
-                        getContext() == null ||
-                        !response.isSuccessful() ||
-                        response.body() == null ||
-                        response.body().data == null
-                    ) {
+                    if (!isAdded() || binding == null || getContext() == null) {
+                        return;
+                    }
+                    if (!response.isSuccessful() || response.body() == null || response.body().data == null) {
+                        binding.tvNotificationsBody.setVisibility(View.VISIBLE);
+                        binding.tvNotificationsBody.setText("Không tải được thông báo.");
                         return;
                     }
                     List<CustomerModels.NotificationItem> sqlNotifications = response.body().data.notifications;

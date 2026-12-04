@@ -198,6 +198,37 @@
             android:visibility="gone" />
 
         <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/space_base"
+            android:paddingTop="@dimen/space_md"
+            android:paddingEnd="@dimen/space_base">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenSavingsAccount"
+                style="@style/Widget.PHL.Button.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_xs"
+                android:layout_weight="1"
+                android:text="+ Mở tiết kiệm"
+                android:textAllCaps="false"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenMortgageLoan"
+                style="@style/Widget.PHL.Button.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_xs"
+                android:layout_weight="1"
+                android:text="+ Tạo khoản vay"
+                android:textAllCaps="false"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/containerAccounts"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -70,6 +70,12 @@ public class TransactionStatsActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        loadAllHistory();
+    }
+
+    @Override
     public void finish() {
         super.finish();
         MotionHelper.applyActivityTransition(this);
@@ -161,6 +167,7 @@ public class TransactionStatsActivity extends AppCompatActivity {
                         if (response.isSuccessful() && response.body() != null && response.body().data != null) {
                             allHistory.clear();
                             allHistory.addAll(response.body().data);
+                            syncPeriodToLatestIfCurrentEmpty();
                             recomputeAndRender();
                         } else {
                             Toast.makeText(
@@ -348,6 +355,20 @@ public class TransactionStatsActivity extends AppCompatActivity {
         }
     }
 
+    private void syncPeriodToLatestIfCurrentEmpty() {
+        if (allHistory.isEmpty() || periodMode == PeriodMode.ALL) return;
+        for (CustomerModels.HistoryItem item : allHistory) {
+            if (matchesSelectedPeriod(item.timestamp)) {
+                return;
+            }
+        }
+        Calendar latest = parseTimestamp(allHistory.get(0).timestamp);
+        if (latest != null) {
+            selectedCal.setTime(latest.getTime());
+            updatePeriodTabs();
+        }
+    }
+
     private boolean matchesSelectedPeriod(String rawTimestamp) {
         if (periodMode == PeriodMode.ALL) return true;
         Calendar itemCal = parseTimestamp(rawTimestamp);
@@ -372,6 +393,8 @@ public class TransactionStatsActivity extends AppCompatActivity {
         String[] patterns = new String[] {
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
             "yyyy-MM-dd'T'HH:mm:ss",
             "yyyy-MM-dd HH:mm:ss",
             "yyyy-MM-dd",

@@ -38,7 +38,7 @@ router.get('/branches', requireAuth, async (req, res, next) => {
 router.post('/ai/chat', requireAuth, requireRole('CUSTOMER'), async (req, res, next) => {
   try {
     const { message } = z.object({ message: z.string().min(1).max(500) }).parse(req.body);
-    const data = await serviceHub.askAiAssistant(message);
+    const data = await serviceHub.askAiAssistant(message, req.user!.profileId);
     res.json({ success: true, data });
   } catch (err) {
     next(err);
