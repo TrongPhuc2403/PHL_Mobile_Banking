@@ -9,6 +9,7 @@ import {
   formatVndText,
   getCustomerOwnerName,
 } from './notificationService';
+import { ensureNextRepaymentSchedule } from './mortgageScheduleHelper';
 
 interface BankAccountRow extends RowDataPacket {
   id: number;
@@ -833,6 +834,18 @@ export async function payMortgageInstallment(params: {
         schedule.id,
       ]);
 
+      const ownerName = await getCustomerOwnerName(conn, params.customerId);
+
+      await ensureNextRepaymentSchedule(conn, {
+        id: loan.id,
+        loanAmount: loan.loanAmount,
+        remainingPrincipal: newRemainingPrincipal,
+        interestRate: loan.interestRate,
+        termMonths: loan.termMonths,
+        repaymentCycle: loan.repaymentCycle,
+        ownerName,
+      });
+
       await conn.query(
         `INSERT INTO BalanceFluctuation
          (transactionId, bankAccountId, changeAmount, balanceBefore, balanceAfter, type, timestamp)
@@ -851,7 +864,6 @@ export async function payMortgageInstallment(params: {
         ],
       );
 
-      const ownerName = await getCustomerOwnerName(conn, params.customerId);
       await createNotificationInTx(conn, {
         customerId: params.customerId,
         bankAccountId: fromAcc.id,

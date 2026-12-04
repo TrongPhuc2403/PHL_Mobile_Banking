@@ -229,9 +229,24 @@ public class FaceEkycActivity extends AppCompatActivity {
             if (isFinishing() || isDestroyed()) return;
             try {
                 provider = future.get();
-                if (!provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                CameraSelector selector;
+                if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                    selector = CameraSelector.DEFAULT_FRONT_CAMERA;
+                } else if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                    selector = CameraSelector.DEFAULT_BACK_CAMERA;
+                    Toast.makeText(
+                        this,
+                        "Không tìm thấy camera trước, đang dùng camera sau.",
+                        Toast.LENGTH_LONG
+                    ).show();
+                } else {
+                    android.util.Log.w(
+                        "FaceEkycCamera",
+                        "No front or back camera available. count=" +
+                            provider.getAvailableCameraInfos().size()
+                    );
                     showCameraError(
-                        "Thiết bị không có camera trước. Cần điện thoại hoặc Emulator cấu hình Front camera = Webcam."
+                        "Thiết bị không có camera trước. Nếu dùng Emulator, hãy đặt Front = Webcam0, Rear = Emulated rồi Cold Boot lại máy ảo."
                     );
                     return;
                 }
@@ -257,10 +272,11 @@ public class FaceEkycActivity extends AppCompatActivity {
                 if (binding.previewCameraEkyc.getViewPort() != null) group.setViewPort(
                     binding.previewCameraEkyc.getViewPort()
                 );
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, group.build());
+                provider.bindToLifecycle(this, selector, group.build());
                 cameraReady = true;
                 updateCaptureButton();
             } catch (Exception error) {
+                android.util.Log.e("FaceEkycCamera", "Failed to start camera", error);
                 showCameraError("Không mở được camera trước. Không có chế độ xác minh giả lập.");
             }
         }, ContextCompat.getMainExecutor(this));
@@ -283,7 +299,9 @@ public class FaceEkycActivity extends AppCompatActivity {
             captureFailed(generation, "Không tạo được ảnh tạm.");
             return;
         }
-        imageCapture.setTargetRotation(binding.previewCameraEkyc.getDisplay().getRotation());
+        if (binding.previewCameraEkyc.getDisplay() != null) {
+            imageCapture.setTargetRotation(binding.previewCameraEkyc.getDisplay().getRotation());
+        }
         imageCapture.takePicture(
             new ImageCapture.OutputFileOptions.Builder(file).build(),
             imageExecutor,

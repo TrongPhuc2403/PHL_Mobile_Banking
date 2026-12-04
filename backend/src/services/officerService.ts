@@ -226,20 +226,33 @@ export async function adjustInterestRate(params: {
     }
 
     const [accRows] = await conn.query<RowDataPacket[]>(
-      `SELECT ba.customerId FROM ${tableName === 'SavingsAccount' ? 'SavingsAccount sa JOIN BankAccount ba ON ba.id = sa.bankAccountId' : 'MortgageLoan ml JOIN BankAccount ba ON ba.id = ml.bankAccountId'} WHERE ${tableName === 'SavingsAccount' ? 'sa' : 'ml'}.id = ? LIMIT 1`,
+      `SELECT ba.customerId, cp.fullName AS ownerName
+       FROM ${tableName === 'SavingsAccount' ? 'SavingsAccount sa JOIN BankAccount ba ON ba.id = sa.bankAccountId' : 'MortgageLoan ml JOIN BankAccount ba ON ba.id = ml.bankAccountId'}
+       JOIN CustomerProfile cp ON cp.id = ba.customerId
+       WHERE ${tableName === 'SavingsAccount' ? 'sa' : 'ml'}.id = ? LIMIT 1`,
       [params.targetId],
     );
     if (accRows[0]) {
       const productLabel = params.targetType === 'SAVINGS' ? 'Tiết kiệm' : 'Vay thế chấp';
-      await conn.query(
-        `INSERT INTO PolicyNotification (customerId, category, title, message, isRead, publishedAt)
-         VALUES (?, 'INTEREST_RATE', ?, ?, FALSE, NOW())`,
-        [
-          accRows[0].customerId,
-          `Thay đổi lãi suất ${productLabel}`,
-          `Lãi suất tài khoản ${productLabel} của bạn đã được điều chỉnh từ ${current.interestRate}%/năm thành ${params.newInterestRate}%/năm. Hiệu lực từ hôm nay.`,
-        ],
-      );
+      const title = `Thay đổi lãi suất ${productLabel}`;
+      const message = `Lãi suất tài khoản ${productLabel} của bạn đã được điều chỉnh từ ${current.interestRate}%/năm thành ${params.newInterestRate}%/năm. Hiệu lực từ hôm nay.`;
+      const ownerName = accRows[0].ownerName ? String(accRows[0].ownerName).trim() : null;
+      try {
+        await conn.query(
+          `INSERT INTO PolicyNotification (customerId, ownerName, category, title, message, isRead, publishedAt)
+           VALUES (?, ?, 'INTEREST_RATE', ?, ?, FALSE, NOW())`,
+          [accRows[0].customerId, ownerName, title, message],
+        );
+      } catch (error: any) {
+        if (error?.code !== 'ER_BAD_FIELD_ERROR') {
+          throw error;
+        }
+        await conn.query(
+          `INSERT INTO PolicyNotification (customerId, category, title, message, isRead, publishedAt)
+           VALUES (?, 'INTEREST_RATE', ?, ?, FALSE, NOW())`,
+          [accRows[0].customerId, title, message],
+        );
+      }
     }
 
 

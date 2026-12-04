@@ -76,6 +76,7 @@ CREATE TABLE `MortgageLoan` (
 CREATE TABLE `RepaymentSchedule` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `loanId` BIGINT NOT NULL,
+  `ownerName` VARCHAR(150) NULL,
   `periodNo` INT NOT NULL,
   `dueDate` DATE NOT NULL,
   `principalAmount` BIGINT NOT NULL,
@@ -161,6 +162,7 @@ CREATE TABLE `AuditLog` (
 CREATE TABLE IF NOT EXISTS `PolicyNotification` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `customerId` BIGINT NOT NULL,
+  `ownerName` VARCHAR(150) NULL,
   `category` VARCHAR(30) NOT NULL DEFAULT 'INTEREST_RATE',
   `title` VARCHAR(200) NOT NULL,
   `message` TEXT NOT NULL,

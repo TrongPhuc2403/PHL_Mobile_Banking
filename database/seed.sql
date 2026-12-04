@@ -61,14 +61,14 @@ INSERT INTO `MortgageLoan` (`id`, `bankAccountId`, `loanAmount`, `remainingPrinc
 (1, 3, 1000000000, 850000000, 8.2000, 120, 'MONTHLY', 'Căn hộ Sunrise Cityview, Quận 7, TP.HCM'),
 (2, 6, 500000000, 500000000, 7.9000, 60, 'MONTHLY', 'Xe ô tô Mazda CX-5, biển số 51G-123.45');
 
-INSERT INTO `RepaymentSchedule` (`id`, `loanId`, `periodNo`, `dueDate`, `principalAmount`, `interestAmount`, `totalAmount`, `status`, `paidAt`) VALUES
-(1, 1, 1, '2026-10-15', 8333333, 5865000, 14198333, 'PAID', '2026-10-14 09:12:00'),
-(2, 1, 2, '2026-11-15', 8333333, 5808333, 14141666, 'PAID', '2026-11-15 08:45:00'),
-(3, 1, 3, '2026-12-15', 8333333, 5751666, 14084999, 'PENDING', NULL),
-(4, 1, 4, '2027-01-15', 8333333, 5695000, 14028333, 'PENDING', NULL),
-(5, 2, 1, '2026-10-01', 8333333, 3291667, 11625000, 'PAID', '2026-09-30 10:05:00'),
-(6, 2, 2, '2026-11-01', 8333333, 3236806, 11570139, 'PAID', '2026-11-01 09:20:00'),
-(7, 2, 3, '2026-12-01', 8333333, 3181944, 11515277, 'PENDING', NULL);
+INSERT INTO `RepaymentSchedule` (`id`, `loanId`, `ownerName`, `periodNo`, `dueDate`, `principalAmount`, `interestAmount`, `totalAmount`, `status`, `paidAt`) VALUES
+(1, 1, 'Nguyễn Trọng Phúc', 1, '2026-10-15', 8333333, 5865000, 14198333, 'PAID', '2026-10-14 09:12:00'),
+(2, 1, 'Nguyễn Trọng Phúc', 2, '2026-11-15', 8333333, 5808333, 14141666, 'PAID', '2026-11-15 08:45:00'),
+(3, 1, 'Nguyễn Trọng Phúc', 3, '2026-12-15', 8333333, 5751666, 14084999, 'PENDING', NULL),
+(4, 1, 'Nguyễn Trọng Phúc', 4, '2027-01-15', 8333333, 5695000, 14028333, 'PENDING', NULL),
+(5, 2, 'Lê Khải Hoàn', 1, '2026-10-01', 8333333, 3291667, 11625000, 'PAID', '2026-09-30 10:05:00'),
+(6, 2, 'Lê Khải Hoàn', 2, '2026-11-01', 8333333, 3236806, 11570139, 'PAID', '2026-11-01 09:20:00'),
+(7, 2, 'Lê Khải Hoàn', 3, '2026-12-01', 8333333, 3181944, 11515277, 'PENDING', NULL);
 
 -- 7. Sample Transactions & Balance Fluctuations
 INSERT INTO `Transaction` (`id`, `traceId`, `idempotencyKey`, `fromAccId`, `toAccId`, `toBankCode`, `toAccName`, `amount`, `fee`, `content`, `type`, `status`, `createdAt`) VALUES

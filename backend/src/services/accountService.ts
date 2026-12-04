@@ -1,5 +1,6 @@
 import { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
+import { ensureNextRepaymentSchedule } from './mortgageScheduleHelper';
 import { AppError } from '../utils/errors';
 
 export async function getCustomerAccounts(customerId: number) {
@@ -50,15 +51,25 @@ export async function getSavingsSummary(customerId: number) {
 
 export async function getMortgageSchedules(customerId: number) {
   const [loans] = await pool.query<RowDataPacket[]>(
-    `SELECT ml.*, ba.accountNumber
+    `SELECT ml.*, ba.accountNumber, cp.fullName AS ownerName
      FROM MortgageLoan ml
      JOIN BankAccount ba ON ba.id = ml.bankAccountId
+     JOIN CustomerProfile cp ON cp.id = ba.customerId
      WHERE ba.customerId = ?`,
     [customerId],
   );
 
   const results = [];
   for (const loan of loans) {
+    await ensureNextRepaymentSchedule(pool, {
+      id: Number(loan.id),
+      loanAmount: Number(loan.loanAmount),
+      remainingPrincipal: Number(loan.remainingPrincipal),
+      interestRate: Number(loan.interestRate),
+      termMonths: Number(loan.termMonths),
+      repaymentCycle: String(loan.repaymentCycle || 'MONTHLY'),
+      ownerName: loan.ownerName ? String(loan.ownerName) : null,
+    });
     const [schedules] = await pool.query<RowDataPacket[]>(
       'SELECT * FROM RepaymentSchedule WHERE loanId = ? ORDER BY periodNo ASC',
       [loan.id],

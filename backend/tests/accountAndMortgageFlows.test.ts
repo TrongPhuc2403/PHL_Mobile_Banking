@@ -216,6 +216,13 @@ function handleSql(sql: string, values: any[] = []): [any, any] {
       [],
     ];
   }
+  if (/^SELECT \* FROM RepaymentSchedule WHERE loanId = \? ORDER BY periodNo ASC/.test(normalized)) {
+    const rows = state.schedules
+      .filter((s) => s.loanId === values[0])
+      .sort((a, b) => a.periodNo - b.periodNo)
+      .map((s) => ({ ...s }));
+    return [rows, []];
+  }
   if (/^SELECT \* FROM RepaymentSchedule WHERE loanId = \? AND periodNo = \? FOR UPDATE/.test(normalized)) {
     const row = state.schedules.find((s) => s.loanId === values[0] && s.periodNo === values[1]);
     return [row ? [{ ...row }] : [], []];
@@ -311,6 +318,29 @@ function handleSql(sql: string, values: any[] = []): [any, any] {
       sched.paidAt = '2026-12-04 09:05:00';
     }
     return [{ affectedRows: 1 }, []];
+  }
+  if (/^INSERT IGNORE INTO RepaymentSchedule/.test(normalized)) {
+    const withOwner = normalized.includes('ownerName');
+    const [loanId, ownerName, periodNo, dueDate, principalAmount, interestAmount, totalAmount] =
+      withOwner ? values : [values[0], null, values[1], values[2], values[3], values[4], values[5]];
+    const exists = state.schedules.some((s) => s.loanId === loanId && s.periodNo === periodNo);
+    if (!exists) {
+      const nextId = state.schedules.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+      state.schedules.push({
+        id: nextId,
+        loanId,
+        ownerName,
+        periodNo,
+        dueDate,
+        principalAmount,
+        interestAmount,
+        totalAmount,
+        status: 'PENDING',
+        paidAt: null,
+      });
+      return [{ affectedRows: 1, insertId: nextId }, []];
+    }
+    return [{ affectedRows: 0, insertId: 0 }, []];
   }
   if (/^INSERT INTO BalanceFluctuation/.test(normalized)) {
     if (values.length === 10) {
@@ -564,4 +594,31 @@ test('payMortgageInstallment updates source balance, MortgageLoan, BankAccount, 
   });
   assert.equal(replay.idempotentReplay, true);
   assert.equal(state.accounts[0].availableBalance, 20_600_000);
+
+  // Paying the last pending period (period 3) must automatically create period 4 in RepaymentSchedule
+  const pay3Key = crypto.randomUUID();
+  const pay3Otp = seedOtpForIntent({
+    operation: 'MORTGAGE_PAYMENT',
+    fromAccountNumber: '52400028',
+    loanId: 1,
+    periodNo: 3,
+    amount: 9_300_000,
+    idempotencyKey: pay3Key,
+  });
+  await payMortgageInstallment({
+    userId: USER_ID,
+    customerId: CUSTOMER_ID,
+    fromAccountNumber: '52400028',
+    loanId: 1,
+    periodNo: 3,
+    amount: 9_300_000,
+    idempotencyKey: pay3Key,
+    otpCode: pay3Otp,
+  });
+  const period4 = state.schedules.find((s) => s.loanId === 1 && s.periodNo === 4);
+  assert.ok(period4, 'Period 4 must be generated in RepaymentSchedule after paying period 3');
+  assert.equal(period4.status, 'PENDING');
+  assert.equal(period4.dueDate, '2027-01-15');
+  assert.equal(period4.principalAmount, 8_333_333);
+  assert.equal(period4.ownerName, 'Nguyen Trong Phuc');
 });
