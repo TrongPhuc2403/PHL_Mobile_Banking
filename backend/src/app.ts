@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import accountRoutes from './routes/accountRoutes';
 import authRoutes from './routes/authRoutes';
+import cardRoutes from './routes/cardRoutes';
 import officerRoutes from './routes/officerRoutes';
 import securityRoutes from './routes/securityRoutes';
 import serviceHubRoutes from './routes/serviceHubRoutes';
@@ -27,6 +28,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/security', securityRoutes);
 app.use('/api/accounts', accountRoutes);
+app.use('/api/cards', cardRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/utilities', utilityRoutes);
 app.use('/api/hub', serviceHubRoutes);

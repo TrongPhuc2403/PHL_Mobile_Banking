@@ -286,3 +286,118 @@ export async function updateCustomerContact(
 
   return getProfileByUserId(userId, 'CUSTOMER');
 }
+
+export async function getPinStatus(userId: number) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT transactionPinHash, pinFailedAttempts, pinLockedUntil FROM UserAccount WHERE id = ? LIMIT 1',
+    [userId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
+  }
+  return {
+    hasPin: Boolean(row.transactionPinHash),
+    failedAttempts: Number(row.pinFailedAttempts ?? 0),
+    lockedUntil: row.pinLockedUntil || null,
+  };
+}
+
+export async function setupTransactionPin(params: {
+  userId: number;
+  currentPassword: string;
+  newPin: string;
+  currentPin?: string;
+}) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT id, role, passwordHash, transactionPinHash FROM UserAccount WHERE id = ? LIMIT 1',
+    [params.userId],
+  );
+  const user = rows[0];
+  if (!user) {
+    throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
+  }
+
+  const passwordOk = await bcrypt.compare(params.currentPassword, String(user.passwordHash));
+  if (!passwordOk) {
+    throw new AppError(400, 'INVALID_PASSWORD', 'Mật khẩu đăng nhập hiện tại không chính xác');
+  }
+
+  if (user.transactionPinHash) {
+    if (!params.currentPin) {
+      throw new AppError(400, 'CURRENT_PIN_REQUIRED', 'Vui lòng nhập mã PIN hiện tại');
+    }
+    const pinOk = await bcrypt.compare(params.currentPin, String(user.transactionPinHash));
+    if (!pinOk) {
+      throw new AppError(400, 'PIN_INVALID', 'Mã PIN hiện tại không chính xác');
+    }
+  }
+
+  const pinHash = await bcrypt.hash(params.newPin, 10);
+  await pool.query(
+    'UPDATE UserAccount SET transactionPinHash = ?, pinFailedAttempts = 0, pinLockedUntil = NULL WHERE id = ?',
+    [pinHash, params.userId],
+  );
+
+  await pool.query(
+    `INSERT INTO AuditLog (actorId, actorRole, action, entityName, entityId, oldValue, newValue, timestamp)
+     VALUES (?, ?, 'SETUP_TRANSACTION_PIN', 'UserAccount', ?, NULL, '{"pinConfigured":true}', NOW())`,
+    [params.userId, user.role, params.userId],
+  );
+
+  return { hasPin: true };
+}
+
+export async function verifyTransactionPin(userId: number, pin: string) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT id, transactionPinHash, pinFailedAttempts, pinLockedUntil FROM UserAccount WHERE id = ? LIMIT 1',
+    [userId],
+  );
+  const user = rows[0];
+  if (!user) {
+    throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
+  }
+  if (!user.transactionPinHash) {
+    throw new AppError(
+      400,
+      'PIN_NOT_SET',
+      'Bạn chưa thiết lập mã PIN giao dịch. Vui lòng tạo mã PIN trước.',
+    );
+  }
+  if (user.pinLockedUntil && new Date(user.pinLockedUntil) > new Date()) {
+    throw new AppError(
+      423,
+      'PIN_LOCKED',
+      'Mã PIN tạm khóa do nhập sai nhiều lần. Vui lòng thử lại sau 15 phút.',
+    );
+  }
+
+  const matched = await bcrypt.compare(pin.trim(), String(user.transactionPinHash));
+  if (!matched) {
+    const attempts = Number(user.pinFailedAttempts ?? 0) + 1;
+    if (attempts >= 5) {
+      await pool.query(
+        'UPDATE UserAccount SET pinFailedAttempts = ?, pinLockedUntil = DATE_ADD(NOW(), INTERVAL 15 MINUTE) WHERE id = ?',
+        [attempts, userId],
+      );
+      throw new AppError(423, 'PIN_LOCKED', 'Nhập sai PIN 5 lần. Mã PIN tạm khóa 15 phút.');
+    }
+    await pool.query('UPDATE UserAccount SET pinFailedAttempts = ? WHERE id = ?', [
+      attempts,
+      userId,
+    ]);
+    throw new AppError(
+      400,
+      'PIN_INVALID',
+      `Mã PIN không chính xác (còn ${5 - attempts} lần thử).`,
+    );
+  }
+
+  if (Number(user.pinFailedAttempts ?? 0) > 0 || user.pinLockedUntil) {
+    await pool.query(
+      'UPDATE UserAccount SET pinFailedAttempts = 0, pinLockedUntil = NULL WHERE id = ?',
+      [userId],
+    );
+  }
+  return { verified: true };
+}

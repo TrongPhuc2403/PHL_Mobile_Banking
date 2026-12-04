@@ -7,6 +7,9 @@ CREATE TABLE `UserAccount` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `username` VARCHAR(50) NOT NULL UNIQUE,
   `passwordHash` VARCHAR(255) NOT NULL,
+  `transactionPinHash` VARCHAR(255) NULL,
+  `pinFailedAttempts` INT NOT NULL DEFAULT 0,
+  `pinLockedUntil` DATETIME NULL,
   `role` VARCHAR(30) NOT NULL,
   `status` VARCHAR(20) NOT NULL,
   `failedAttempts` INT NOT NULL DEFAULT 0,
@@ -191,6 +194,42 @@ CREATE TABLE IF NOT EXISTS `Notification` (
   `createdAt` DATETIME NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `ElectronicReceipt` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `receiptCode` VARCHAR(40) NOT NULL UNIQUE,
+  `transactionId` BIGINT NOT NULL UNIQUE,
+  `customerId` BIGINT NOT NULL,
+  `traceId` VARCHAR(40) NOT NULL UNIQUE,
+  `category` VARCHAR(40) NOT NULL,
+  `title` VARCHAR(200) NOT NULL,
+  `amount` BIGINT NOT NULL,
+  `fee` BIGINT NOT NULL DEFAULT 0,
+  `totalAmount` BIGINT NOT NULL,
+  `fromAccountNumber` VARCHAR(30) NULL,
+  `toAccountNumber` VARCHAR(30) NULL,
+  `counterpartyName` VARCHAR(150) NULL,
+  `content` VARCHAR(255) NULL,
+  `metadata` JSON NULL,
+  `emailedTo` VARCHAR(150) NULL,
+  `emailStatus` VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  `emailedAt` DATETIME NULL,
+  `createdAt` DATETIME NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `VirtualCard` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `customerId` BIGINT NOT NULL,
+  `bankAccountId` BIGINT NOT NULL,
+  `cardNumber` VARCHAR(19) NOT NULL UNIQUE,
+  `cardHolderName` VARCHAR(150) NOT NULL,
+  `cardNetwork` VARCHAR(20) NOT NULL DEFAULT 'VISA',
+  `expiryMonth` TINYINT NOT NULL,
+  `expiryYear` SMALLINT NOT NULL,
+  `cvc` VARCHAR(4) NOT NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  `createdAt` DATETIME NOT NULL
+) ENGINE=InnoDB;
+
 ALTER TABLE `CustomerProfile` ADD CONSTRAINT `fk_CustomerProfile_userId` FOREIGN KEY (`userId`) REFERENCES `UserAccount` (`id`);
 ALTER TABLE `OfficerProfile` ADD CONSTRAINT `fk_OfficerProfile_userId` FOREIGN KEY (`userId`) REFERENCES `UserAccount` (`id`);
 ALTER TABLE `OTPVerification` ADD CONSTRAINT `fk_OTPVerification_userId` FOREIGN KEY (`userId`) REFERENCES `UserAccount` (`id`);
@@ -218,6 +257,18 @@ FOREIGN KEY (`bankAccountId`) REFERENCES `BankAccount` (`id`);
 ALTER TABLE `Notification`
 ADD CONSTRAINT `fk_Notification_transactionId`
 FOREIGN KEY (`transactionId`) REFERENCES `Transaction` (`id`);
+ALTER TABLE `ElectronicReceipt`
+ADD CONSTRAINT `fk_ElectronicReceipt_transactionId`
+FOREIGN KEY (`transactionId`) REFERENCES `Transaction` (`id`);
+ALTER TABLE `ElectronicReceipt`
+ADD CONSTRAINT `fk_ElectronicReceipt_customerId`
+FOREIGN KEY (`customerId`) REFERENCES `CustomerProfile` (`id`);
+ALTER TABLE `VirtualCard`
+ADD CONSTRAINT `fk_VirtualCard_customerId`
+FOREIGN KEY (`customerId`) REFERENCES `CustomerProfile` (`id`);
+ALTER TABLE `VirtualCard`
+ADD CONSTRAINT `fk_VirtualCard_bankAccountId`
+FOREIGN KEY (`bankAccountId`) REFERENCES `BankAccount` (`id`);
 
 -- Important: model does not yet have a direct UtilityOrder -> Transaction FK.
 -- Business rules (account type, three initial accounts, transaction invariants) need application logic or further constraints.

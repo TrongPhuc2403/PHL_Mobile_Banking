@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../middleware/authMiddleware';
 import * as transactionService from '../services/transactionService';
+import * as receiptService from '../services/receiptService';
 
 const router = Router();
 
@@ -158,9 +159,39 @@ router.post('/mortgage-pay', async (req, res, next) => {
   }
 });
 
+router.get('/receipts', async (req, res, next) => {
+  try {
+    const q = req.query.q ? String(req.query.q) : undefined;
+    const category = req.query.category ? String(req.query.category) : undefined;
+    const limit = req.query.limit ? Number(req.query.limit) : undefined;
+    const offset = req.query.offset ? Number(req.query.offset) : undefined;
+    const data = await receiptService.listCustomerReceipts(req.user!.profileId, {
+      q,
+      category,
+      limit,
+      offset,
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:traceId/receipt', async (req, res, next) => {
   try {
     const data = await transactionService.getTransactionReceipt(
+      req.user!.profileId,
+      req.params.traceId,
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:traceId/receipt/email', async (req, res, next) => {
+  try {
+    const data = await receiptService.resendReceiptEmail(
       req.user!.profileId,
       req.params.traceId,
     );

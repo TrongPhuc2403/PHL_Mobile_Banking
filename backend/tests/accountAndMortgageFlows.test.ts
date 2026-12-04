@@ -402,6 +402,10 @@ function handleSql(sql: string, values: any[] = []): [any, any] {
   if (/^CREATE TABLE IF NOT EXISTS `Notification`/.test(normalized)) {
     return [{ affectedRows: 0 }, []];
   }
+  if (/ElectronicReceipt/.test(normalized)) {
+    if (/^SELECT/.test(normalized)) return [[], []];
+    return [{ insertId: 1, affectedRows: 1 }, []];
+  }
 
   throw new Error('Unhandled SQL in mock: ' + normalized);
 }

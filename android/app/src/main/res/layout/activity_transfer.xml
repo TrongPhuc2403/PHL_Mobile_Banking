@@ -123,6 +123,7 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/tvSourceCardOverline"
                             style="@style/TextAppearance.PHL.Overline"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -155,6 +156,86 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:padding="@dimen/space_base">
+
+                    <!-- Contextual Mode Banner & Selectors for Gateway / Deposit / Withdraw -->
+                    <LinearLayout
+                        android:id="@+id/layoutModeContextBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="@dimen/space_sm"
+                        android:background="@drawable/bg_m3_surface_subtle_card"
+                        android:orientation="vertical"
+                        android:padding="@dimen/space_md"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tvModeContextTitle"
+                            style="@style/TextAppearance.PHL.Body"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Nạp tiền vào tài khoản"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvModeContextDesc"
+                            style="@style/TextAppearance.PHL.Caption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Chọn tài khoản Thanh toán hoặc Tiết kiệm ở thẻ phía trên để thực hiện." />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupGatewayProvider"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_xs"
+                            android:visibility="gone"
+                            app:chipSpacingHorizontal="@dimen/space_xs"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipProviderVnpay"
+                                style="@style/Widget.PHL.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="VNPay QR" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipProviderStripe"
+                                style="@style/Widget.PHL.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Stripe Card" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupChannelOption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_xs"
+                            android:visibility="gone"
+                            app:chipSpacingHorizontal="@dimen/space_xs"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipChannelPrimary"
+                                style="@style/Widget.PHL.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Tại quầy PHL" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipChannelSecondary"
+                                style="@style/Widget.PHL.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="ATM / Liên kết" />
+                        </com.google.android.material.chip.ChipGroup>
+                    </LinearLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/tilBankCode"

@@ -9,6 +9,7 @@ import {
   formatVndText,
   getCustomerOwnerName,
 } from './notificationService';
+import { createReceiptInTx, dispatchReceiptEmailAsync } from './receiptService';
 
 export type UtilityServiceType =
   | 'ELECTRIC'
@@ -161,6 +162,7 @@ export async function payUtilityOrder(params: {
   billCode?: string;
   amount: number;
   ticketData?: Record<string, unknown>;
+  cardId?: number;
   idempotencyKey: string;
   otpCode: string;
   ekycToken?: string;
@@ -205,6 +207,23 @@ export async function payUtilityOrder(params: {
       }
       if (acc.availableBalance < params.amount) {
         throw new AppError(400, 'INSUFFICIENT_BALANCE', 'Số dư khả dụng không đủ');
+      }
+
+      if (params.cardId) {
+        const [cardRows] = await conn.query<RowDataPacket[]>(
+          'SELECT id, bankAccountId, cardNumber, cardNetwork, status FROM VirtualCard WHERE id = ? AND customerId = ? LIMIT 1',
+          [params.cardId, params.customerId],
+        );
+        const card = cardRows[0];
+        if (!card) {
+          throw new AppError(404, 'CARD_NOT_FOUND', 'Không tìm thấy thẻ phi vật lý đã chọn.');
+        }
+        if (card.status !== 'ACTIVE') {
+          throw new AppError(403, 'CARD_LOCKED', 'Thẻ phi vật lý đang bị khóa. Vui lòng mở khóa thẻ trước.');
+        }
+        if (Number(card.bankAccountId) !== Number(acc.id)) {
+          throw new AppError(400, 'CARD_ACCOUNT_MISMATCH', 'Thẻ không liên kết với tài khoản nguồn đã chọn.');
+        }
       }
 
       const traceId = `TRC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomInt(100000, 999999)}`;
@@ -367,20 +386,43 @@ export async function payUtilityOrder(params: {
         },
       });
 
+      const receipt = await createReceiptInTx(conn, {
+        transactionId: txId,
+        customerId: params.customerId,
+        traceId,
+        category: 'UTILITY_PAYMENT',
+        title: `Thanh toán ${params.serviceType} (${params.supplier})`,
+        amount: params.amount,
+        fee: 0,
+        fromAccountNumber: acc.accountNumber,
+        toAccountNumber: params.billCode || null,
+        counterpartyName: params.supplier,
+        content: `Thanh toán ${params.serviceType} ${params.billCode || ''}`.trim(),
+        metadata: {
+          serviceType: params.serviceType,
+          supplier: params.supplier,
+          billCode: params.billCode || traceId,
+        },
+      });
+
       const [createdTx] = await conn.query<RowDataPacket[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
         [txId],
       );
 
       return {
-        idempotentReplay: false,
-        orderId,
-        remainingAmount,
-        transaction: createdTx[0],
+        receiptId: receipt.receiptId,
+        payload: {
+          idempotentReplay: false,
+          orderId,
+          remainingAmount,
+          transaction: createdTx[0],
+        },
       };
     });
     authorization.complete();
-    return result;
+    dispatchReceiptEmailAsync(result.receiptId);
+    return result.payload;
   } catch (error) {
     authorization.release();
     throw error;
@@ -440,4 +482,122 @@ export async function getCustomerUtilityBills(customerId: number) {
       status: 'PENDING',
     };
   });
+}
+
+export async function lookupUtilityBill(
+  customerId: number,
+  serviceType: UtilityServiceType,
+  billCode: string,
+) {
+  const normalizedCode = billCode.trim().toUpperCase();
+  const [customerRows] = await pool.query<RowDataPacket[]>(
+    'SELECT fullName, address FROM CustomerProfile WHERE id = ? LIMIT 1',
+    [customerId],
+  );
+  const customerName = String(customerRows[0]?.fullName || 'QUÝ KHÁCH HÀNG');
+  const customerAddress = String(
+    customerRows[0]?.address || '19 Nguyễn Hữu Thọ, P. Tân Phong, Q.7, TP.HCM',
+  );
+
+  const [paidRows] = await pool.query<RowDataPacket[]>(
+    `SELECT id, amount, supplier, ticketData
+     FROM UtilityOrder
+     WHERE customerId = ? AND serviceType = ? AND UPPER(billCode) = ? AND orderStatus = 'PAID'
+     ORDER BY id DESC LIMIT 1`,
+    [customerId, serviceType, normalizedCode],
+  );
+  const paidOrder = paidRows[0];
+  const isPaid = Boolean(paidOrder);
+  const paidMeta = paidOrder ? parseJsonObject(paidOrder.ticketData) : {};
+  const paidAt = typeof paidMeta.paidAt === 'string' ? paidMeta.paidAt : null;
+
+  // Deterministic realistic amount based on billCode hash when not a default code
+  const hashNum = normalizedCode.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 31, 0);
+
+  if (serviceType === 'ELECTRIC') {
+    const isDefault = normalizedCode === BILL_DEFAULTS.ELECTRIC.billCode;
+    const kwhUsed = isDefault ? 245 : 120 + (hashNum % 260);
+    const oldIndex = 4120 + (hashNum % 500);
+    const amount = isPaid
+      ? Number(paidOrder.amount)
+      : isDefault
+        ? BILL_DEFAULTS.ELECTRIC.amount
+        : kwhUsed * 2850;
+    return {
+      serviceType,
+      supplier: 'EVN HCMC',
+      billCode: normalizedCode,
+      customerName,
+      address: customerAddress,
+      period: '11/2026',
+      oldIndex,
+      newIndex: oldIndex + kwhUsed,
+      usageLabel: `${kwhUsed} kWh`,
+      dueDate: '10/12/2026',
+      amount: isPaid ? 0 : amount,
+      originalAmount: amount,
+      status: isPaid ? 'PAID' : 'UNPAID',
+      paidAt,
+    };
+  }
+
+  if (serviceType === 'WATER') {
+    const isDefault = normalizedCode === BILL_DEFAULTS.WATER.billCode;
+    const cubicMeters = isDefault ? 16 : 8 + (hashNum % 22);
+    const oldIndex = 1280 + (hashNum % 200);
+    const amount = isPaid
+      ? Number(paidOrder.amount)
+      : isDefault
+        ? BILL_DEFAULTS.WATER.amount
+        : cubicMeters * 9200;
+    return {
+      serviceType,
+      supplier: 'SAWACO - Cấp nước Nhà Bè',
+      billCode: normalizedCode,
+      customerName,
+      address: customerAddress,
+      period: '11/2026',
+      oldIndex,
+      newIndex: oldIndex + cubicMeters,
+      usageLabel: `${cubicMeters} m³`,
+      dueDate: '12/12/2026',
+      amount: isPaid ? 0 : amount,
+      originalAmount: amount,
+      status: isPaid ? 'PAID' : 'UNPAID',
+      paidAt,
+    };
+  }
+
+  if (serviceType === 'ECOMMERCE') {
+    const isDefault = normalizedCode === BILL_DEFAULTS.ECOMMERCE.billCode;
+    const amount = isPaid
+      ? Number(paidOrder.amount)
+      : isDefault
+        ? BILL_DEFAULTS.ECOMMERCE.amount
+        : 150000 + (hashNum % 900) * 1000;
+    return {
+      serviceType,
+      supplier: 'ShopeePay',
+      billCode: normalizedCode,
+      customerName,
+      address: customerAddress,
+      merchantName: 'Shopee Mall · PHL Partner',
+      orderTitle: `Đơn hàng ShopeePay #${normalizedCode}`,
+      itemsCount: 1 + (hashNum % 4),
+      dueDate: 'Thanh toán ngay',
+      amount: isPaid ? 0 : amount,
+      originalAmount: amount,
+      status: isPaid ? 'PAID' : 'UNPAID',
+      paidAt,
+    };
+  }
+
+  return {
+    serviceType,
+    billCode: normalizedCode,
+    customerName,
+    status: isPaid ? 'PAID' : 'UNPAID',
+    amount: isPaid ? 0 : 200000,
+    originalAmount: 200000,
+  };
 }

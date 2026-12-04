@@ -193,4 +193,87 @@ public class CustomerModels {
         public long amount;
         public String status;
     }
+
+    public static class PinStatus {
+
+        public boolean hasPin;
+        public int failedAttempts;
+        public String lockedUntil;
+    }
+
+    public static class BillLookupResult {
+
+        public String serviceType;
+        public String supplier;
+        public String billCode;
+        public String customerName;
+        public String address;
+        public String period;
+        public Integer oldIndex;
+        public Integer newIndex;
+        public String usageLabel;
+        public String merchantName;
+        public String orderTitle;
+        public Integer itemsCount;
+        public String dueDate;
+        public long amount;
+        public long originalAmount;
+        public String status;
+        public String paidAt;
+    }
+
+    public static class ReceiptItem {
+
+        public long id;
+        public String receiptCode;
+        public long transactionId;
+        public long customerId;
+        public String traceId;
+        public String category;
+        public String title;
+        public long amount;
+        public long fee;
+        public long totalAmount;
+        public String fromAccountNumber;
+        public String toAccountNumber;
+        public String counterpartyName;
+        public String content;
+        public String emailedTo;
+        public String emailStatus;
+        public String emailedAt;
+        public String createdAt;
+    }
+
+    public static class ReceiptsPage extends ApiResponse<List<ReceiptItem>> {
+
+        public int limit;
+        public int offset;
+        public boolean hasMore;
+    }
+
+    public static class EmailSendResult {
+
+        public String receiptCode;
+        public String traceId;
+        public String emailStatus;
+        public String emailedTo;
+        public String error;
+    }
+
+    public static class VirtualCardItem {
+
+        public long id;
+        public long customerId;
+        public long bankAccountId;
+        public String cardNumber;
+        public String cardHolderName;
+        public String cardNetwork;
+        public int expiryMonth;
+        public int expiryYear;
+        public String cvc;
+        public String status;
+        public String accountNumber;
+        public String accountType;
+        public long availableBalance;
+    }
 }

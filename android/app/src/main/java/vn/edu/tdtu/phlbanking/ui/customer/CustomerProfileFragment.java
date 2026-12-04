@@ -76,6 +76,9 @@ public class CustomerProfileFragment extends Fragment {
             }
         });
         binding.btnSaveContact.setOnClickListener(v -> updateContact());
+        binding.btnCustomerManagePin.setOnClickListener(v ->
+            vn.edu.tdtu.phlbanking.ui.common.PinDialogHelper.showManagePin(requireContext())
+        );
         binding.btnCustomerChangePassword.setOnClickListener(v ->
             ChangePasswordDialogHelper.show(requireContext())
         );
@@ -235,6 +238,18 @@ public class CustomerProfileFragment extends Fragment {
         body.put("email", safe(binding.edtProfileEmail.getText()));
         body.put("address", safe(binding.edtProfileAddress.getText()));
 
+        vn.edu.tdtu.phlbanking.ui.common.PinDialogHelper.requirePin(
+            requireContext(),
+            "Xác nhận cập nhật thông tin liên lạc",
+            pin -> {
+                if (!isAdded() || binding == null || getContext() == null) return;
+                body.put("pin", pin);
+                submitContactUpdate(body);
+            }
+        );
+    }
+
+    private void submitContactUpdate(@NonNull Map<String, String> body) {
         binding.btnSaveContact.setEnabled(false);
         ApiClient.customerApi(requireContext()).updateContact(body).enqueue(
             new Callback<ApiResponse<Map<String, Object>>>() {

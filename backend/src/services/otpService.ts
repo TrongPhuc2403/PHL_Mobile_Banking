@@ -4,6 +4,7 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
 import { AppError } from '../utils/errors';
+import { sendOtpEmail } from './emailService';
 
 interface OtpRow extends RowDataPacket {
   id: number;
@@ -40,8 +41,36 @@ export async function issueOtp(
   );
 
   const expiresInSeconds = env.security.otpExpiresMinutes * 60;
-  const isSandbox = env.nodeEnv !== 'production';
-  if (isSandbox) {
+  let emailSent = false;
+
+  if (env.smtp.enabled) {
+    try {
+      const [userRows] = await pool.query<RowDataPacket[]>(
+        `SELECT email, fullName
+         FROM CustomerProfile
+         WHERE userId = ?
+         LIMIT 1`,
+        [userId],
+      );
+      const email = userRows[0]?.email ? String(userRows[0].email).trim() : '';
+      const fullName = userRows[0]?.fullName ? String(userRows[0].fullName).trim() : 'Quý khách';
+      if (email) {
+        const result = await sendOtpEmail({
+          to: email,
+          customerName: fullName,
+          otpCode: code,
+          otpType,
+          expiresMinutes: env.security.otpExpiresMinutes,
+        });
+        emailSent = result.status === 'SENT';
+      }
+    } catch (err) {
+      console.warn('[OTP EMAIL] Không thể tra cứu/gửi email OTP:', (err as Error).message);
+    }
+  }
+
+  const exposeSandboxOtp = env.nodeEnv !== 'production' && !emailSent;
+  if (exposeSandboxOtp) {
     console.info(`[SANDBOX OTP] userId=${userId} otpType=${otpType} code=${code}`);
   }
 
@@ -49,9 +78,10 @@ export async function issueOtp(
     otpId: result.insertId,
     otpType,
     expiresInSeconds,
-    // Expose test OTP only outside production. Keep legacy preview for older clients.
-    debugOtp: isSandbox ? code : undefined,
-    devOtpPreview: isSandbox ? code : undefined,
+    deliveryChannel: emailSent ? 'EMAIL' : 'SANDBOX',
+    // Expose test OTP only outside production and when real email was not sent.
+    debugOtp: exposeSandboxOtp ? code : undefined,
+    devOtpPreview: exposeSandboxOtp ? code : undefined,
   };
 }
 

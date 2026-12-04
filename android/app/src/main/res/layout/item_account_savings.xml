@@ -33,6 +33,19 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
+            <ImageView
+                android:layout_width="176dp"
+                android:layout_height="176dp"
+                android:layout_marginEnd="-26dp"
+                android:layout_marginBottom="-26dp"
+                android:alpha="0.12"
+                android:contentDescription="@null"
+                android:rotation="-18"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_tdtu_logo"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent" />
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -133,52 +146,94 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_sm"
+                    android:layout_marginTop="@dimen/space_md"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSavingsTransfer"
-                        style="@style/Widget.PHL.Button.Text.Light"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:minHeight="48dp"
-                        android:paddingStart="@dimen/space_xxs"
-                        android:paddingEnd="@dimen/space_xxs"
-                        android:text="Chuyển tiền" />
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="Chuyển tiền"
+                        android:textAllCaps="false"
+                        android:textColor="@color/phl_white"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#1FFFFFFF"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="#40D4AF37"
+                        app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSavingsDeposit"
-                        style="@style/Widget.PHL.Button.Text.Light"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:minHeight="48dp"
-                        android:paddingStart="@dimen/space_xxs"
-                        android:paddingEnd="@dimen/space_xxs"
-                        android:text="Nạp tiền" />
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="Nạp tiền"
+                        android:textAllCaps="false"
+                        android:textColor="@color/phl_white"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#1FFFFFFF"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="#40D4AF37"
+                        app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSavingsWithdraw"
-                        style="@style/Widget.PHL.Button.Text.Light"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:minHeight="48dp"
-                        android:paddingStart="@dimen/space_xxs"
-                        android:paddingEnd="@dimen/space_xxs"
-                        android:text="Rút tiền" />
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="Rút tiền"
+                        android:textAllCaps="false"
+                        android:textColor="@color/phl_white"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#1FFFFFFF"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="#40D4AF37"
+                        app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSavingsQr"
-                        style="@style/Widget.PHL.Button.Text.Light"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
+                        android:layout_height="40dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:minWidth="56dp"
-                        android:paddingStart="@dimen/space_xs"
-                        android:paddingEnd="@dimen/space_xs"
-                        android:text="Mã QR" />
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="Mã QR"
+                        android:textAllCaps="false"
+                        android:textColor="@color/phl_gold_light"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#26D4AF37"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/phl_gold_light"
+                        app:strokeWidth="1dp" />
                 </LinearLayout>
 
                 <TextView

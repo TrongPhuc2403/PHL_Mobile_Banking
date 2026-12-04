@@ -28,6 +28,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_sm"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -40,14 +41,14 @@
 
                 <TextView
                     android:id="@+id/tvHomeGreeting"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_xs"
                     android:ellipsize="end"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:text="Xin chào"
                     android:textColor="@color/phl_white"
-                    android:textSize="@dimen/text_section"
+                    android:textSize="19sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -57,9 +58,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/space_sm"
                 android:background="@drawable/bg_pill_navy_dark"
-                android:paddingStart="@dimen/space_md"
+                android:paddingStart="@dimen/space_sm"
                 android:paddingTop="@dimen/space_xs"
-                android:paddingEnd="@dimen/space_md"
+                android:paddingEnd="@dimen/space_sm"
                 android:paddingBottom="@dimen/space_xs"
                 android:text="PHL PRIVATE"
                 android:textColor="@color/phl_gold_light" />
@@ -73,8 +74,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:layout_gravity="center"
-                    android:padding="2dp"
                     android:contentDescription="@string/app_name"
+                    android:padding="2dp"
                     android:src="@drawable/ic_tdtu_logo" />
             </FrameLayout>
         </LinearLayout>
@@ -103,6 +104,19 @@
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
+
+                <ImageView
+                    android:layout_width="170dp"
+                    android:layout_height="170dp"
+                    android:layout_marginEnd="-24dp"
+                    android:layout_marginBottom="-24dp"
+                    android:alpha="0.12"
+                    android:contentDescription="@null"
+                    android:rotation="-18"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_tdtu_logo"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -215,107 +229,804 @@
             </androidx.constraintlayout.widget.ConstraintLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Portfolio Snapshot: Saving & Mortgage Cards -->
+        <LinearLayout
+            android:id="@+id/layoutHomePortfolio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_base"
+            android:layout_marginTop="@dimen/space_md"
+            android:layout_marginEnd="@dimen/space_base"
+            android:orientation="horizontal">
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardHomeSavings"
+                style="@style/Widget.PHL.Card.Elevated"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_xs"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_md">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_wallet"
+                            app:tint="@color/phl_emerald_dark" />
+
+                        <TextView
+                            style="@style/TextAppearance.PHL.Overline"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/space_xs"
+                            android:layout_weight="1"
+                            android:text="TIẾT KIỆM"
+                            android:textColor="@color/phl_emerald_dark" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvHomeSavingsBalance"
+                        style="@style/TextAppearance.PHL.AmountSmall"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="0 VNĐ"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvHomeSavingsRate"
+                        style="@style/TextAppearance.PHL.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Lãi suất: --" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardHomeMortgage"
+                style="@style/Widget.PHL.Card.Elevated"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_xs"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_md">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_m2_mortgage"
+                            app:tint="@color/phl_gold" />
+
+                        <TextView
+                            style="@style/TextAppearance.PHL.Overline"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/space_xs"
+                            android:layout_weight="1"
+                            android:text="VAY THẾ CHẤP"
+                            android:textColor="@color/phl_gold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvHomeMortgageBalance"
+                        style="@style/TextAppearance.PHL.AmountSmall"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="0 VNĐ"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvHomeMortgageCycle"
+                        style="@style/TextAppearance.PHL.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Chu kỳ: --" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnHomeEkyc"
             style="@style/Widget.PHL.Button.Outlined"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/space_base"
-            android:layout_marginEnd="@dimen/space_base"
             android:layout_marginTop="@dimen/space_sm"
+            android:layout_marginEnd="@dimen/space_base"
             android:text="Hồ sơ eKYC · Kiểm tra ảnh gốc"
             android:textAlignment="viewStart"
             app:icon="@drawable/ic_phl_shield" />
 
-        <!-- Quick Actions Elevated Card -->
+        <!-- Quick Actions 2x4 Grid Card -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardHomeQuickActions"
             style="@style/Widget.PHL.Card.Elevated"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/space_base"
-            android:layout_marginTop="@dimen/space_base"
+            android:layout_marginTop="@dimen/space_md"
             android:layout_marginEnd="@dimen/space_base">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:orientation="vertical"
                 android:padding="@dimen/space_md">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnQuickTransfer"
-                    style="@style/Widget.PHL.Button.Outlined"
-                    android:layout_width="0dp"
+                <TextView
+                    style="@style/TextAppearance.PHL.Overline"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="@dimen/space_xs"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingStart="@dimen/space_xs"
-                    android:paddingTop="@dimen/space_md"
-                    android:paddingEnd="@dimen/space_xs"
-                    android:paddingBottom="@dimen/space_md"
-                    android:text="Chuyển tiền"
-                    android:textSize="@dimen/text_body_sm"
-                    app:backgroundTint="@color/phl_navy_tint"
-                    app:cornerRadius="@dimen/radius_md"
-                    app:icon="@drawable/ic_transfer"
-                    app:iconGravity="top"
-                    app:iconPadding="@dimen/space_xs"
-                    app:iconSize="@dimen/icon_size_lg"
-                    app:iconTint="@color/phl_navy"
-                    app:rippleColor="@color/phl_ripple_light"
-                    app:strokeWidth="0dp" />
+                    android:layout_marginBottom="@dimen/space_sm"
+                    android:text="TRUY CẬP NHANH"
+                    android:textColor="@color/phl_text_secondary" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnQuickDepositWithdraw"
-                    style="@style/Widget.PHL.Button.Outlined"
-                    android:layout_width="0dp"
+                <!-- Row 1: Transfer, QR, Deposit/Withdraw, Gateway -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="@dimen/space_xs"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingStart="@dimen/space_xs"
-                    android:paddingTop="@dimen/space_md"
-                    android:paddingEnd="@dimen/space_xs"
-                    android:paddingBottom="@dimen/space_md"
-                    android:text="Nạp / Rút"
-                    android:textSize="@dimen/text_body_sm"
-                    app:backgroundTint="@color/phl_emerald_tint"
-                    app:cornerRadius="@dimen/radius_md"
-                    app:icon="@drawable/ic_deposit_withdraw"
-                    app:iconGravity="top"
-                    app:iconPadding="@dimen/space_xs"
-                    app:iconSize="@dimen/icon_size_lg"
-                    app:iconTint="@color/phl_emerald"
-                    app:rippleColor="@color/phl_ripple_light"
-                    app:strokeWidth="0dp" />
+                    android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnQuickGateway"
-                    style="@style/Widget.PHL.Button.Outlined"
-                    android:layout_width="0dp"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickTransfer"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/space_xs"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Chuyển tiền"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_navy_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_transfer"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_navy"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickQr"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/space_xs"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Quét QR"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_navy_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_grid"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_navy"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickDepositWithdraw"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/space_xs"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Nạp / Rút"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_emerald_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_deposit_withdraw"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_emerald"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickGateway"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Thống kê"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_gold_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_gateway"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_gold"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+                </LinearLayout>
+
+                <!-- Row 2: Bills, Topup, Branch Map, AI Assistant -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingStart="@dimen/space_xs"
-                    android:paddingTop="@dimen/space_md"
-                    android:paddingEnd="@dimen/space_xs"
-                    android:paddingBottom="@dimen/space_md"
-                    android:text="VNPay/Stripe"
-                    android:textSize="@dimen/text_body_sm"
-                    app:backgroundTint="@color/phl_gold_tint"
-                    app:cornerRadius="@dimen/radius_md"
-                    app:icon="@drawable/ic_gateway"
-                    app:iconGravity="top"
-                    app:iconPadding="@dimen/space_xs"
-                    app:iconSize="@dimen/icon_size_lg"
-                    app:iconTint="@color/phl_gold"
-                    app:rippleColor="@color/phl_ripple_light"
-                    app:strokeWidth="0dp" />
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickBills"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/space_xs"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Hóa đơn"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_gold_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_util_electric"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_gold"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickTopup"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/space_xs"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Nạp ĐT"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_emerald_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_util_topup"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_emerald"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickBranches"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/space_xs"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Chi nhánh"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_navy_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_bank_branch"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_navy"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnQuickAi"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingStart="4dp"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:text="Trợ lý AI"
+                        android:textSize="11sp"
+                        app:backgroundTint="@color/phl_navy_tint"
+                        app:cornerRadius="@dimen/radius_md"
+                        app:icon="@drawable/ic_ai_sparkle"
+                        app:iconGravity="top"
+                        app:iconPadding="4dp"
+                        app:iconSize="@dimen/icon_size_md"
+                        app:iconTint="@color/phl_navy"
+                        app:rippleColor="@color/phl_ripple_light"
+                        app:strokeWidth="0dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Virtual Bank Card Section (Phi vật lý) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardHomeVirtualCardSection"
+            style="@style/Widget.PHL.Card.Elevated"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_base"
+            android:layout_marginTop="@dimen/space_md"
+            android:layout_marginEnd="@dimen/space_base">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/space_md">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/TextAppearance.PHL.Overline"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="THẺ PHI VẬT LÝ PHL"
+                        android:textColor="@color/phl_text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tvVirtualCardCount"
+                        style="@style/TextAppearance.PHL.Pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_navy"
+                        android:paddingStart="@dimen/space_sm"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="@dimen/space_sm"
+                        android:paddingBottom="2dp"
+                        android:text="0 thẻ"
+                        android:textColor="@color/phl_navy" />
+                </LinearLayout>
+
+                <!-- Empty state when user hasn't created a virtual card -->
+                <LinearLayout
+                    android:id="@+id/layoutVirtualCardEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/TextAppearance.PHL.BodySecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Tạo thẻ ngân hàng phi vật lý (số thẻ, EXP, CVC) liên kết tài khoản gốc để thanh toán tiện ích." />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCreateVirtualCardEmpty"
+                        style="@style/Widget.PHL.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_sm"
+                        android:text="Tạo thẻ phi vật lý ngay"
+                        app:icon="@drawable/ic_gateway"
+                        app:iconGravity="textStart" />
+                </LinearLayout>
+
+                <!-- Active Virtual Card Preview -->
+                <LinearLayout
+                    android:id="@+id/layoutVirtualCardActive"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardVirtualPreviewFace"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardCornerRadius="@dimen/radius_xl"
+                        app:cardElevation="4dp"
+                        app:strokeWidth="0dp">
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_navy_card_prestige">
+
+                            <ImageView
+                                android:layout_width="176dp"
+                                android:layout_height="176dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginEnd="-26dp"
+                                android:layout_marginBottom="-26dp"
+                                android:alpha="0.12"
+                                android:contentDescription="@null"
+                                android:rotation="-18"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_tdtu_logo" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="@dimen/space_lg">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="34dp"
+                                android:layout_height="24dp"
+                                android:background="@drawable/bg_m2_emv_chip" />
+
+                            <TextView
+                                android:id="@+id/tvVirtualCardNetwork"
+                                style="@style/TextAppearance.PHL.Overline"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="@dimen/space_sm"
+                                android:layout_weight="1"
+                                android:text="PHL VIRTUAL · VISA"
+                                android:textColor="@color/phl_gold_light" />
+
+                            <TextView
+                                android:id="@+id/tvVirtualCardStatus"
+                                style="@style/TextAppearance.PHL.Pill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_pill_navy_dark"
+                                android:paddingStart="@dimen/space_sm"
+                                android:paddingTop="3dp"
+                                android:paddingEnd="@dimen/space_sm"
+                                android:paddingBottom="3dp"
+                                android:text="HOẠT ĐỘNG"
+                                android:textColor="@color/phl_emerald_stroke" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/hairline_height"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:background="@drawable/bg_gold_hairline" />
+
+                        <TextView
+                            android:id="@+id/tvVirtualCardNumber"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_md"
+                            android:fontFeatureSettings="tnum"
+                            android:letterSpacing="0.1"
+                            android:text="4539 •••• •••• 0000"
+                            android:textColor="@color/phl_white"
+                            android:textSize="19sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_md"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1.4"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="CHỦ THẺ"
+                                    android:textColor="@color/phl_navy_on_dark_muted"
+                                    android:textSize="10sp" />
+
+                                <TextView
+                                    android:id="@+id/tvVirtualCardHolder"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="PHL MEMBER"
+                                    android:textColor="@color/phl_white"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="0.8"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="EXP"
+                                    android:textColor="@color/phl_navy_on_dark_muted"
+                                    android:textSize="10sp" />
+
+                                <TextView
+                                    android:id="@+id/tvVirtualCardExpiry"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="12/31"
+                                    android:textColor="@color/phl_white"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="0.7"
+                                android:gravity="end"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="CVC"
+                                    android:textColor="@color/phl_navy_on_dark_muted"
+                                    android:textSize="10sp" />
+
+                                <TextView
+                                    android:id="@+id/tvVirtualCardCvc"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="•••"
+                                    android:textColor="@color/phl_gold_light"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvVirtualCardLinkedAcc"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:text="TK liên kết: --"
+                            android:textColor="@color/phl_navy_on_dark_muted"
+                            android:textSize="11sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="Chạm vào thẻ để nhập PIN xem chi tiết"
+                                android:textColor="@color/phl_gold_light"
+                                android:textSize="10sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_sm"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnToggleCardSecrets"
+                            style="@style/Widget.PHL.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/space_xs"
+                            android:layout_weight="1.1"
+                            android:text="Xem số/CVC"
+                            android:textSize="11sp"
+                            app:icon="@drawable/ic_eye_open"
+                            app:iconSize="16dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPayWithVirtualCard"
+                            style="@style/Widget.PHL.Button.Primary"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/space_xs"
+                            android:layout_weight="1.2"
+                            android:text="Thanh toán"
+                            android:textSize="11sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAddAnotherCard"
+                            style="@style/Widget.PHL.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="0.9"
+                            android:text="+ Thẻ"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSwitchVirtualCard"
+                            style="@style/Widget.PHL.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/space_xs"
+                            android:layout_weight="1"
+                            android:text="Đổi thẻ hiển thị"
+                            android:textSize="11sp"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnLockVirtualCard"
+                            style="@style/Widget.PHL.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Khóa / Mở thẻ"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Cashflow Summary Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardHomeCashflow"
+            style="@style/Widget.PHL.Card.Elevated"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_base"
+            android:layout_marginTop="@dimen/space_md"
+            android:layout_marginEnd="@dimen/space_base">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/space_md">
+
+                <TextView
+                    style="@style/TextAppearance.PHL.Overline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="THỐNG KÊ DÒNG TIỀN GẦN ĐÂY"
+                    android:textColor="@color/phl_text_secondary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/TextAppearance.PHL.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tổng tiền vào" />
+
+                        <TextView
+                            android:id="@+id/tvHomeCashIn"
+                            style="@style/TextAppearance.PHL.AmountSmall"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="+0 VNĐ"
+                            android:textColor="@color/phl_emerald_dark" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/TextAppearance.PHL.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tổng tiền ra" />
+
+                        <TextView
+                            android:id="@+id/tvHomeCashOut"
+                            style="@style/TextAppearance.PHL.AmountSmall"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="-0 VNĐ"
+                            android:textColor="@color/phl_danger" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progressHomeCashflow"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:max="100"
+                    android:progress="50"
+                    android:progressBackgroundTint="@color/phl_danger"
+                    android:progressTint="@color/phl_emerald" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -341,6 +1052,16 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Biến động số dư gần đây" />
+
+                <TextView
+                    android:id="@+id/tvHomeSeeAllHistory"
+                    style="@style/TextAppearance.PHL.Caption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/space_sm"
+                    android:text="Xem tất cả"
+                    android:textColor="@color/phl_navy"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvHistoryCount"

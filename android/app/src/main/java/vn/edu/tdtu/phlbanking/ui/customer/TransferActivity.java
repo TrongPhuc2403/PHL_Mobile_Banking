@@ -2,6 +2,8 @@ package vn.edu.tdtu.phlbanking.ui.customer;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.transition.AutoTransition;
@@ -36,6 +38,7 @@ import vn.edu.tdtu.phlbanking.data.remote.ApiClient;
 import vn.edu.tdtu.phlbanking.databinding.ActivityTransferBinding;
 import vn.edu.tdtu.phlbanking.databinding.BottomSheetTransferConfirmBinding;
 import vn.edu.tdtu.phlbanking.ui.common.ApiErrors;
+import vn.edu.tdtu.phlbanking.ui.common.BankNotificationHelper;
 import vn.edu.tdtu.phlbanking.ui.common.MotionHelper;
 import vn.edu.tdtu.phlbanking.utils.CurrencyUtils;
 
@@ -63,6 +66,17 @@ public class TransferActivity extends AppCompatActivity {
     private Call<ApiResponse<Map<String, Object>>> lookupAccountCall;
     private String lookedUpAccountNumber = null;
     private String lookedUpOwnerName = null;
+    private final Handler lookupHandler = new Handler(Looper.getMainLooper());
+    private final Runnable pendingLookupRunnable = () -> {
+        if (!isFinishing() && !isDestroyed() && binding != null && "INTERNAL".equals(currentMode)) {
+            String current = binding.edtDestAccount.getText() == null
+                ? ""
+                : binding.edtDestAccount.getText().toString().trim();
+            if (!current.isEmpty() && !current.equals(lookedUpAccountNumber)) {
+                lookupDestAccountOwner();
+            }
+        }
+    };
 
     private final ActivityResultLauncher<Intent> qrScanLauncher = registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(),
@@ -222,6 +236,30 @@ public class TransferActivity extends AppCompatActivity {
             else if (id == R.id.chipWithdraw) applyMode("WITHDRAW", true);
         });
 
+        binding.chipGroupGatewayProvider.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty() || !"GATEWAY".equals(currentMode)) return;
+            boolean isStripe = checkedIds.get(0) == R.id.chipProviderStripe;
+            binding.edtBankCode.setText(isStripe ? "STRIPE" : "VNPAY");
+            binding.edtDestName.setText(isStripe ? "PHL Global Store (Stripe)" : "Đối tác VNPay QR");
+            binding.edtContent.setText(
+                isStripe ? "Thanh toan quoc te qua Stripe" : "Thanh toan don hang qua VNPay QR"
+            );
+        });
+
+        binding.chipGroupChannelOption.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) return;
+            boolean primary = checkedIds.get(0) == R.id.chipChannelPrimary;
+            if ("DEPOSIT".equals(currentMode)) {
+                binding.edtContent.setText(
+                    primary ? "Nap tien mat tai quay PHL" : "Nap tien tu ngan hang lien ket"
+                );
+            } else if ("WITHDRAW".equals(currentMode)) {
+                binding.edtContent.setText(
+                    primary ? "Rut tien mat tai quay PHL" : "Rut tien mat tai ATM PHL"
+                );
+            }
+        });
+
         setupQuickAmountPresets();
         setupAmountWatcher();
         setupDestAccountLookup();
@@ -251,6 +289,7 @@ public class TransferActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        lookupHandler.removeCallbacksAndMessages(null);
         if (lookupAccountCall != null && !lookupAccountCall.isCanceled()) {
             lookupAccountCall.cancel();
         }
@@ -271,9 +310,25 @@ public class TransferActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void afterTextChanged(Editable s) {}
+                public void afterTextChanged(Editable s) {
+                    if ("INTERNAL".equals(currentMode) && s != null && s.toString().trim().length() >= 6) {
+                        lookupHandler.postDelayed(pendingLookupRunnable, 600L);
+                    }
+                }
             }
         );
+
+        binding.edtDestAccount.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && "INTERNAL".equals(currentMode)) {
+                lookupHandler.removeCallbacks(pendingLookupRunnable);
+                String current = binding.edtDestAccount.getText() == null
+                    ? ""
+                    : binding.edtDestAccount.getText().toString().trim();
+                if (!current.isEmpty() && !current.equals(lookedUpAccountNumber) && (lookupAccountCall == null || lookupAccountCall.isCanceled())) {
+                    lookupDestAccountOwner();
+                }
+            }
+        });
 
         binding.edtDestAccount.setOnEditorActionListener((v, actionId, event) -> {
             boolean isSubmitAction =
@@ -312,6 +367,7 @@ public class TransferActivity extends AppCompatActivity {
     }
 
     private void clearDestAccountLookup() {
+        lookupHandler.removeCallbacks(pendingLookupRunnable);
         if (lookupAccountCall != null && !lookupAccountCall.isCanceled()) {
             lookupAccountCall.cancel();
         }
@@ -499,7 +555,7 @@ public class TransferActivity extends AppCompatActivity {
             TransitionManager.beginDelayedTransition(binding.layoutTransferFields, transition);
         }
         binding.tilBankCode.setVisibility(
-            "INTERBANK".equals(mode) || "GATEWAY".equals(mode) ? View.VISIBLE : View.GONE
+            "INTERBANK".equals(mode) ? View.VISIBLE : View.GONE
         );
         binding.tilDestAccount.setVisibility(
             "DEPOSIT".equals(mode) || "WITHDRAW".equals(mode) || "GATEWAY".equals(mode)
@@ -518,10 +574,64 @@ public class TransferActivity extends AppCompatActivity {
         }
 
         if ("GATEWAY".equals(mode)) {
-            binding.edtBankCode.setText("VNPAY");
-            binding.edtDestName.setText("PHL Merchant Demo");
-        } else if ("INTERBANK".equals(mode)) {
-            binding.edtBankCode.setText("VCB");
+            binding.tvSourceCardOverline.setText("TÀI KHOẢN THANH TOÁN CỔNG");
+            binding.layoutModeContextBanner.setVisibility(View.VISIBLE);
+            binding.chipGroupGatewayProvider.setVisibility(View.VISIBLE);
+            binding.chipGroupChannelOption.setVisibility(View.GONE);
+            binding.tvModeContextTitle.setText("Cổng thanh toán liên kết (VNPay / Stripe)");
+            binding.tvModeContextDesc.setText(
+                "Chọn cổng VNPay QR hoặc Stripe Card để thanh toán đơn hàng trực tiếp từ TK Thanh toán."
+            );
+            binding.tilDestName.setHint("Đơn vị chấp nhận thanh toán (Merchant)");
+            boolean isStripe = binding.chipProviderStripe.isChecked();
+            binding.edtBankCode.setText(isStripe ? "STRIPE" : "VNPAY");
+            binding.edtDestName.setText(isStripe ? "PHL Global Store (Stripe)" : "Đối tác VNPay QR");
+            binding.edtContent.setText(
+                isStripe ? "Thanh toan quoc te qua Stripe" : "Thanh toan don hang qua VNPay QR"
+            );
+            binding.btnContinueTransfer.setText("Thanh toán qua VNPay / Stripe");
+        } else if ("DEPOSIT".equals(mode)) {
+            binding.tvSourceCardOverline.setText("TÀI KHOẢN NHẬN NẠP TIỀN (CHẠM ĐỂ ĐỔI)");
+            binding.layoutModeContextBanner.setVisibility(View.VISIBLE);
+            binding.chipGroupGatewayProvider.setVisibility(View.GONE);
+            binding.chipGroupChannelOption.setVisibility(View.VISIBLE);
+            binding.chipChannelPrimary.setText("Nạp tại quầy PHL");
+            binding.chipChannelSecondary.setText("Từ NH liên kết");
+            binding.tvModeContextTitle.setText("Nạp tiền vào tài khoản (Checking / Savings)");
+            binding.tvModeContextDesc.setText(
+                "Hỗ trợ nạp tiền vào Tài khoản Thanh toán hoặc Tài khoản Tiết kiệm đã chọn ở trên."
+            );
+            binding.edtContent.setText(
+                binding.chipChannelPrimary.isChecked()
+                    ? "Nap tien mat tai quay PHL"
+                    : "Nap tien tu ngan hang lien ket"
+            );
+            binding.btnContinueTransfer.setText("Tiếp tục nạp tiền");
+        } else if ("WITHDRAW".equals(mode)) {
+            binding.tvSourceCardOverline.setText("TÀI KHOẢN RÚT TIỀN (CHẠM ĐỂ ĐỔI)");
+            binding.layoutModeContextBanner.setVisibility(View.VISIBLE);
+            binding.chipGroupGatewayProvider.setVisibility(View.GONE);
+            binding.chipGroupChannelOption.setVisibility(View.VISIBLE);
+            binding.chipChannelPrimary.setText("Rút tại quầy PHL");
+            binding.chipChannelSecondary.setText("Rút tại ATM PHL");
+            binding.tvModeContextTitle.setText("Rút tiền từ tài khoản (Checking / Savings)");
+            binding.tvModeContextDesc.setText(
+                "Rút tiền trực tiếp từ Tài khoản Thanh toán hoặc Tiết kiệm, bảo vệ bằng PIN & OTP."
+            );
+            binding.edtContent.setText(
+                binding.chipChannelPrimary.isChecked()
+                    ? "Rut tien mat tai quay PHL"
+                    : "Rut tien mat tai ATM PHL"
+            );
+            binding.btnContinueTransfer.setText("Tiếp tục rút tiền");
+        } else {
+            binding.tvSourceCardOverline.setText("TÀI KHOẢN NGUỒN");
+            binding.layoutModeContextBanner.setVisibility(View.GONE);
+            binding.tilDestName.setHint("Tên người nhận / Đơn vị");
+            if ("INTERBANK".equals(mode)) {
+                binding.edtBankCode.setText("VCB");
+            }
+            binding.btnContinueTransfer.setText("Tiếp tục xác nhận");
         }
 
         if (("INTERBANK".equals(mode) || "GATEWAY".equals(mode)) && "SAVINGS".equalsIgnoreCase(sourceAccountType)) {
@@ -666,13 +776,24 @@ public class TransferActivity extends AppCompatActivity {
             sheetBinding.btnExecuteTransaction
         );
 
+        String modeLabel = "DEPOSIT".equals(currentMode)
+            ? "Nạp tiền vào tài khoản"
+            : ("WITHDRAW".equals(currentMode)
+                ? "Rút tiền từ tài khoản"
+                : ("GATEWAY".equals(currentMode)
+                    ? "Thanh toán cổng " + ("STRIPE".equalsIgnoreCase(bankCode) ? "Stripe" : "VNPay")
+                    : ("INTERBANK".equals(currentMode) ? "Chuyển khoản Napas 24/7" : "Chuyển khoản nội bộ PHL")));
+        String accountLabel = "DEPOSIT".equals(currentMode) ? "Tài khoản nhận: " : "Tài khoản nguồn: ";
         String summary =
             "Loại giao dịch: " +
-            currentMode +
+            modeLabel +
             "\n" +
-            "Tài khoản nguồn: " +
+            accountLabel +
             sourceAccount +
             "\n" +
+            ("GATEWAY".equals(currentMode) && !destName.isEmpty()
+                ? "Đơn vị thanh toán: " + destName + "\n"
+                : "") +
             (!destAcc.isEmpty() && binding.tilDestAccount.getVisibility() == View.VISIBLE
                 ? "Tài khoản nhận: " + destAcc + "\n"
                 : "") +
@@ -728,16 +849,20 @@ public class TransferActivity extends AppCompatActivity {
                 Toast.makeText(this, "Vui lòng nhập đủ 6 số OTP", Toast.LENGTH_SHORT).show();
                 return;
             }
-            executeTransaction(
-                sheet,
-                sheetBinding,
-                amount,
-                destAcc,
-                destName,
-                bankCode,
-                content,
-                idempotencyKey,
-                otp
+            vn.edu.tdtu.phlbanking.ui.common.PinDialogHelper.requirePin(
+                this,
+                "Xác nhận giao dịch " + CurrencyUtils.formatVnd(amount),
+                pin -> executeTransaction(
+                    sheet,
+                    sheetBinding,
+                    amount,
+                    destAcc,
+                    destName,
+                    bankCode,
+                    content,
+                    idempotencyKey,
+                    otp
+                )
             );
         });
 
@@ -1084,6 +1209,7 @@ public class TransferActivity extends AppCompatActivity {
                             sheet.dismiss();
                         }
                         loadSourceAccount();
+                        BankNotificationHelper.syncAndShowNewNotifications(TransferActivity.this);
                         CustomerModels.TransactionRecord tx = response.body().data.transaction;
                         if (tx != null) {
                             ReceiptDialogHelper.showReceipt(

@@ -14,8 +14,8 @@ android {
         versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        // 10.0.2.2 trỏ về localhost của máy tính khi chạy trên Android Emulator
-        buildConfigField "String", "BASE_URL", "\"http://10.0.2.2:8080/\""
+        // IP Wi-Fi của máy tính để thiết bị Android thật kết nối trực tiếp tới Backend
+        buildConfigField "String", "BASE_URL", "\"http://192.168.0.106:8080/\""
     }
 
     buildTypes {

@@ -27,6 +27,21 @@ router.get('/catalog/:serviceType', (req, res, next) => {
   }
 });
 
+router.get('/bills/lookup', async (req, res, next) => {
+  try {
+    const serviceType = serviceEnum.parse(String(req.query.serviceType || '').toUpperCase());
+    const billCode = z.string().trim().min(3).max(60).parse(req.query.billCode);
+    const data = await utilityService.lookupUtilityBill(
+      req.user!.profileId,
+      serviceType,
+      billCode,
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/pay', async (req, res, next) => {
   try {
     const body = z
@@ -37,6 +52,7 @@ router.post('/pay', async (req, res, next) => {
         billCode: z.string().max(60).optional(),
         amount: z.number().int().positive(),
         ticketData: z.record(z.string(), z.unknown()).optional(),
+        cardId: z.number().int().positive().optional(),
         idempotencyKey: z.string().min(8).max(100),
         otpCode: z.string().length(6),
         ekycToken: z.string().optional(),

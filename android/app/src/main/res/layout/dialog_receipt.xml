@@ -146,6 +146,33 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:text="Mã biên lai" />
+
+                <TextView
+                    android:id="@+id/tvReceiptCode"
+                    style="@style/TextAppearance.PHL.AmountSmall"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="--" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/hairline_height"
+                android:layout_marginBottom="@dimen/space_md"
+                android:layout_marginTop="@dimen/space_md"
+                android:background="@color/phl_divider" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/TextAppearance.PHL.Caption"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:text="@string/receipt_label_trace" />
 
                 <TextView
@@ -269,6 +296,36 @@
                     android:text="--"
                     android:textStyle="normal" />
             </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/hairline_height"
+                android:layout_marginBottom="@dimen/space_md"
+                android:layout_marginTop="@dimen/space_md"
+                android:background="@color/phl_divider" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/TextAppearance.PHL.Caption"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="0.8"
+                    android:text="Email biên lai" />
+
+                <TextView
+                    android:id="@+id/tvReceiptEmailStatus"
+                    style="@style/TextAppearance.PHL.Caption"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.2"
+                    android:gravity="end"
+                    android:text="Đang kiểm tra..."
+                    android:textColor="@color/phl_navy" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Actions -->
@@ -278,6 +335,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_lg"
             android:orientation="vertical">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnReceiptEmail"
+                style="@style/Widget.PHL.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/space_sm"
+                android:text="Gửi biên lai về Email" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnReceiptShare"

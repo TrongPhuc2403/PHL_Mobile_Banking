@@ -9,6 +9,11 @@ import {
   formatVndText,
   getCustomerOwnerName,
 } from './notificationService';
+import {
+  createReceiptInTx,
+  dispatchReceiptEmailAsync,
+  getReceiptByTraceId,
+} from './receiptService';
 import { ensureNextRepaymentSchedule } from './mortgageScheduleHelper';
 
 interface BankAccountRow extends RowDataPacket {
@@ -245,15 +250,31 @@ export async function internalTransfer(params: {
         },
       });
 
+      const receipt = await createReceiptInTx(conn, {
+        transactionId: txId,
+        customerId: params.customerId,
+        traceId,
+        category: 'INTERNAL_TRANSFER',
+        title: 'Chuyển tiền nội bộ PHL',
+        amount: params.amount,
+        fee: 0,
+        fromAccountNumber: fromAcc.accountNumber,
+        toAccountNumber: toAcc.accountNumber,
+        counterpartyName: toOwnerName,
+        content: params.content,
+        metadata: { fromAccountType: fromAcc.accountType, toAccountType: toAcc.accountType },
+      });
+
       const [created] = await conn.query<TransactionRow[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
         [txId],
       );
-      return created[0];
+      return { txRecord: created[0], receiptId: receipt.receiptId };
     });
     authorization.complete();
+    dispatchReceiptEmailAsync(txRecord.receiptId);
 
-    return { idempotentReplay: false, transaction: txRecord };
+    return { idempotentReplay: false, transaction: txRecord.txRecord };
   } catch (error) {
     authorization.release();
     throw error;
@@ -380,15 +401,31 @@ export async function depositOrWithdraw(params: {
         },
       });
 
+      const receipt = await createReceiptInTx(conn, {
+        transactionId: txId,
+        customerId: params.customerId,
+        traceId,
+        category: params.mode,
+        title: isDeposit ? 'Nạp tiền vào tài khoản' : 'Rút tiền khỏi tài khoản',
+        amount: params.amount,
+        fee: 0,
+        fromAccountNumber: isDeposit ? null : acc.accountNumber,
+        toAccountNumber: isDeposit ? acc.accountNumber : null,
+        counterpartyName: ownerName,
+        content: isDeposit ? `Nạp tiền vào ${accLabel}` : `Rút tiền khỏi ${accLabel}`,
+        metadata: { operation: params.mode, accountType: acc.accountType },
+      });
+
       const [created] = await conn.query<TransactionRow[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
         [txId],
       );
-      return created[0];
+      return { txRecord: created[0], receiptId: receipt.receiptId };
     });
     authorization.complete();
+    dispatchReceiptEmailAsync(txRecord.receiptId);
 
-    return { idempotentReplay: false, transaction: txRecord };
+    return { idempotentReplay: false, transaction: txRecord.txRecord };
   } catch (error) {
     authorization.release();
     throw error;
@@ -396,20 +433,7 @@ export async function depositOrWithdraw(params: {
 }
 
 export async function getTransactionReceipt(customerId: number, traceId: string) {
-  const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT t.*, fa.accountNumber AS fromAccountNumber, ta.accountNumber AS toAccountNumber
-     FROM Transaction t
-     LEFT JOIN BankAccount fa ON fa.id = t.fromAccId
-     LEFT JOIN BankAccount ta ON ta.id = t.toAccId
-     WHERE t.traceId = ? AND (fa.customerId = ? OR ta.customerId = ?)
-     LIMIT 1`,
-    [traceId, customerId, customerId],
-  );
-
-  if (!rows[0]) {
-    throw new AppError(404, 'RECEIPT_NOT_FOUND', 'Không tìm thấy biên lai giao dịch');
-  }
-  return rows[0];
+  return getReceiptByTraceId(customerId, traceId);
 }
 
 export async function interbankTransfer(params: {
@@ -523,18 +547,34 @@ export async function interbankTransfer(params: {
         },
       });
 
+      const receipt = await createReceiptInTx(conn, {
+        transactionId: txId,
+        customerId: params.customerId,
+        traceId,
+        category: 'INTERBANK_TRANSFER',
+        title: `Chuyển tiền liên ngân hàng (${params.toBankCode.toUpperCase()})`,
+        amount: params.amount,
+        fee,
+        fromAccountNumber: fromAcc.accountNumber,
+        toAccountNumber: params.toAccountNumber,
+        counterpartyName: `${params.toAccName.toUpperCase()} · ${params.toBankCode.toUpperCase()}`,
+        content: params.content,
+        metadata: { toBankCode: params.toBankCode.toUpperCase(), gateway: 'NAPAS_247_SANDBOX' },
+      });
+
       const [created] = await conn.query<TransactionRow[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
         [txId],
       );
-      return created[0];
+      return { txRecord: created[0], receiptId: receipt.receiptId };
     });
     authorization.complete();
+    dispatchReceiptEmailAsync(txRecord.receiptId);
 
     return {
       idempotentReplay: false,
       gateway: 'NAPAS_247_SANDBOX',
-      transaction: txRecord,
+      transaction: txRecord.txRecord,
     };
   } catch (error) {
     authorization.release();
@@ -647,19 +687,35 @@ export async function gatewayPayment(params: {
         },
       });
 
+      const receipt = await createReceiptInTx(conn, {
+        transactionId: txId,
+        customerId: params.customerId,
+        traceId,
+        category: 'GATEWAY_PAYMENT',
+        title: `Thanh toán qua ${params.provider}`,
+        amount: params.amount,
+        fee: 0,
+        fromAccountNumber: fromAcc.accountNumber,
+        toAccountNumber: null,
+        counterpartyName: `${params.merchantName.toUpperCase()} (${params.provider})`,
+        content: params.orderInfo,
+        metadata: { provider: params.provider, merchantName: params.merchantName },
+      });
+
       const [created] = await conn.query<TransactionRow[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
         [txId],
       );
-      return created[0];
+      return { txRecord: created[0], receiptId: receipt.receiptId };
     });
     authorization.complete();
+    dispatchReceiptEmailAsync(txRecord.receiptId);
 
     return {
       idempotentReplay: false,
       provider: params.provider,
-      sandboxRedirectUrl: `https://sandbox.${params.provider.toLowerCase()}.local/receipt/${txRecord.traceId}`,
-      transaction: txRecord,
+      sandboxRedirectUrl: `https://sandbox.${params.provider.toLowerCase()}.local/receipt/${txRecord.txRecord.traceId}`,
+      transaction: txRecord.txRecord,
     };
   } catch (error) {
     authorization.release();
@@ -910,25 +966,48 @@ export async function payMortgageInstallment(params: {
         },
       });
 
+      const receipt = await createReceiptInTx(conn, {
+        transactionId: txId,
+        customerId: params.customerId,
+        traceId,
+        category: 'MORTGAGE_REPAYMENT',
+        title: `Thanh toán kỳ ${schedule.periodNo} vay thế chấp`,
+        amount: totalAmount,
+        fee: 0,
+        fromAccountNumber: fromAcc.accountNumber,
+        toAccountNumber: loan.mortgageAccountNumber,
+        counterpartyName: 'PHL Mortgage Loan',
+        content: `Thanh toán kỳ ${schedule.periodNo} hợp đồng vay ${loan.mortgageAccountNumber}`,
+        metadata: {
+          loanId: loan.id,
+          periodNo: schedule.periodNo,
+          remainingPrincipal: newRemainingPrincipal,
+        },
+      });
+
       const [created] = await conn.query<TransactionRow[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
         [txId],
       );
       return {
-        idempotentReplay: false,
-        transaction: created[0],
-        loan: {
-          id: loan.id,
-          remainingPrincipal: newRemainingPrincipal,
-        },
-        schedule: {
-          periodNo: schedule.periodNo,
-          status: 'PAID',
+        receiptId: receipt.receiptId,
+        payload: {
+          idempotentReplay: false,
+          transaction: created[0],
+          loan: {
+            id: loan.id,
+            remainingPrincipal: newRemainingPrincipal,
+          },
+          schedule: {
+            periodNo: schedule.periodNo,
+            status: 'PAID',
+          },
         },
       };
     });
     authorization.complete();
-    return result;
+    dispatchReceiptEmailAsync(result.receiptId);
+    return result.payload;
   } catch (error) {
     authorization.release();
     throw error;

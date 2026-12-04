@@ -1,19 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/phl_bg"
     android:orientation="vertical">
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnToggleAccountHistory"
-        style="@style/Widget.PHL.Button.Outlined"
+    <!-- Persistent Navy Top Bar blended into Hero Header -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/space_base"
-        android:layout_marginTop="@dimen/space_xs"
-        android:layout_marginEnd="@dimen/space_base"
-        android:text="Xem lịch sử giao dịch" />
+        android:background="@color/phl_navy"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_lg"
+        android:paddingTop="@dimen/space_md"
+        android:paddingEnd="@dimen/space_lg"
+        android:paddingBottom="@dimen/space_sm">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/TextAppearance.PHL.Overline"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="PHL WEALTH PORTFOLIO"
+                android:textColor="@color/phl_gold_light" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Tài khoản &amp; Khoản vay"
+                android:textColor="@color/phl_white"
+                android:textSize="@dimen/text_title"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnToggleAccountHistory"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Lịch sử GD"
+            android:textAllCaps="false"
+            android:textColor="@color/phl_gold_light"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:backgroundTint="#1AD4AF37"
+            app:cornerRadius="19dp"
+            app:strokeColor="@color/phl_gold_light"
+            app:strokeWidth="1dp" />
+    </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollAccountPortfolio"
@@ -36,30 +83,13 @@
             android:background="@drawable/bg_navy_hero"
             android:orientation="vertical"
             android:paddingStart="@dimen/space_lg"
-            android:paddingTop="@dimen/space_xl"
+            android:paddingTop="@dimen/space_sm"
             android:paddingEnd="@dimen/space_lg"
-            android:paddingBottom="@dimen/space_xl">
-
-            <TextView
-                style="@style/TextAppearance.PHL.Overline"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="PHL WEALTH PORTFOLIO"
-                android:textColor="@color/phl_gold_light" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_xxs"
-                android:text="Danh mục Tài khoản &amp; Khoản vay"
-                android:textColor="@color/phl_white"
-                android:textSize="@dimen/text_headline"
-                android:textStyle="bold" />
+            android:paddingBottom="@dimen/space_lg">
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/hairline_height"
-                android:layout_marginTop="@dimen/space_md"
                 android:background="@drawable/bg_gold_hairline" />
 
             <LinearLayout
@@ -173,6 +203,63 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="@dimen/space_base" />
+
+        <!-- Virtual Cards Portfolio Section -->
+        <LinearLayout
+            android:id="@+id/layoutAccountsVirtualCardsSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/space_base"
+            android:paddingEnd="@dimen/space_base"
+            android:paddingBottom="@dimen/space_base">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/space_sm"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/TextAppearance.PHL.Overline"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="THẺ PHI VẬT LÝ PHL"
+                    android:textColor="@color/phl_text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvAccountsVirtualCardCount"
+                    style="@style/TextAppearance.PHL.Pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_navy"
+                    android:paddingStart="@dimen/space_sm"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="@dimen/space_sm"
+                    android:paddingBottom="2dp"
+                    android:text="0 thẻ"
+                    android:textColor="@color/phl_navy" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvAccountsVirtualCardsEmpty"
+                style="@style/TextAppearance.PHL.BodySecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_luxury_card"
+                android:gravity="center"
+                android:padding="@dimen/space_md"
+                android:text="Chưa có thẻ phi vật lý nào. Tạo thẻ ngay tại Trang chủ."
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/containerAccountsVirtualCards"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
     </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
@@ -198,6 +285,22 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Lọc: Tất cả tài khoản" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.PHL.TextInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:hint="Tìm mã giao dịch, đối tác, nội dung...">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/edtHistorySearch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvAccountHistory"

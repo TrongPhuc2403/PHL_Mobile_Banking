@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/space_md"
+    app:cardCornerRadius="@dimen/radius_xl"
+    app:cardElevation="4dp"
+    app:strokeWidth="0dp">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_navy_card_prestige">
+
+        <ImageView
+            android:layout_width="176dp"
+            android:layout_height="176dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="-26dp"
+            android:layout_marginBottom="-26dp"
+            android:alpha="0.12"
+            android:contentDescription="@null"
+            android:rotation="-18"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_tdtu_logo" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/space_lg">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="34dp"
+                android:layout_height="24dp"
+                android:background="@drawable/bg_m2_emv_chip" />
+
+            <TextView
+                android:id="@+id/tvItemVirtualCardNetwork"
+                style="@style/TextAppearance.PHL.Overline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_sm"
+                android:layout_weight="1"
+                android:text="PHL VIRTUAL · VISA"
+                android:textColor="@color/phl_gold_light" />
+
+            <TextView
+                android:id="@+id/tvItemVirtualCardStatus"
+                style="@style/TextAppearance.PHL.Pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_emerald"
+                android:paddingStart="@dimen/space_sm"
+                android:paddingTop="3dp"
+                android:paddingEnd="@dimen/space_sm"
+                android:paddingBottom="3dp"
+                android:text="HOẠT ĐỘNG"
+                android:textColor="@color/phl_emerald_dark" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/hairline_height"
+            android:layout_marginTop="@dimen/space_sm"
+            android:background="@drawable/bg_gold_hairline" />
+
+        <TextView
+            android:id="@+id/tvItemVirtualCardNumber"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md"
+            android:fontFeatureSettings="tnum"
+            android:letterSpacing="0.1"
+            android:text="4539 •••• •••• 0000"
+            android:textColor="@color/phl_white"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_sm"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvItemVirtualCardHolder"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="PHL MEMBER"
+                android:textColor="@color/phl_white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvItemVirtualCardExpiry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:text="EXP 12/31 · CVC •••"
+                android:textColor="@color/phl_navy_on_dark_muted"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvItemVirtualCardLinked"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:text="TK Thanh toán 52400028 · 0 VNĐ"
+            android:textColor="@color/phl_navy_on_dark_muted"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Chạm thẻ để nhập PIN xem số thẻ &amp; CVC"
+            android:textColor="@color/phl_gold_light"
+            android:textSize="10sp" />
+        </LinearLayout>
+    </FrameLayout>
+</com.google.android.material.card.MaterialCardView>

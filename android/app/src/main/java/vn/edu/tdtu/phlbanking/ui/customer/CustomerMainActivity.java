@@ -1,17 +1,45 @@
 package vn.edu.tdtu.phlbanking.ui.customer;
 
+import android.Manifest;
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentTransaction;
 import vn.edu.tdtu.phlbanking.R;
 import vn.edu.tdtu.phlbanking.databinding.ActivityCustomerMainBinding;
+import vn.edu.tdtu.phlbanking.ui.common.BankNotificationHelper;
 import vn.edu.tdtu.phlbanking.ui.common.MotionHelper;
 
 public class CustomerMainActivity extends AppCompatActivity {
 
+    private static final long NOTIFICATION_POLL_INTERVAL_MS = 5000L;
+
     private ActivityCustomerMainBinding binding;
     private Fragment requestedTabFragment;
+    private final Handler notificationHandler = new Handler(Looper.getMainLooper());
+    private final Runnable notificationPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            BankNotificationHelper.syncAndShowNewNotifications(CustomerMainActivity.this);
+            notificationHandler.postDelayed(this, NOTIFICATION_POLL_INTERVAL_MS);
+        }
+    };
+
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+        registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            granted -> {
+                if (Boolean.TRUE.equals(granted)) {
+                    BankNotificationHelper.syncAndShowNewNotifications(this);
+                }
+            }
+        );
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,6 +78,42 @@ public class CustomerMainActivity extends AppCompatActivity {
 
         if (savedInstanceState == null) {
             swapFragment(new CustomerHomeFragment());
+        }
+
+        BankNotificationHelper.ensureChannel(this);
+        requestNotificationPermissionIfNeeded();
+        handleNotificationIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleNotificationIntent(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        notificationHandler.removeCallbacks(notificationPollRunnable);
+        notificationHandler.post(notificationPollRunnable);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        notificationHandler.removeCallbacks(notificationPollRunnable);
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !BankNotificationHelper.hasNotificationPermission(this)) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
+    private void handleNotificationIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(BankNotificationHelper.EXTRA_OPEN_NOTIFICATIONS, false)) {
+            selectTab(R.id.tab_cust_profile);
         }
     }
 

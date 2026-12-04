@@ -16,6 +16,20 @@ public interface CustomerApiService {
     @GET("api/accounts")
     Call<ApiResponse<List<CustomerModels.BankAccountItem>>> getAccounts();
 
+    @GET("api/cards")
+    Call<ApiResponse<List<CustomerModels.VirtualCardItem>>> getVirtualCards();
+
+    @POST("api/cards")
+    Call<ApiResponse<CustomerModels.VirtualCardItem>> issueVirtualCard(
+        @Body Map<String, Object> body
+    );
+
+    @PATCH("api/cards/{cardId}/status")
+    Call<ApiResponse<CustomerModels.VirtualCardItem>> updateVirtualCardStatus(
+        @Path("cardId") long cardId,
+        @Body Map<String, String> body
+    );
+
     @GET("api/accounts/lookup/{accountNumber}")
     Call<ApiResponse<Map<String, Object>>> lookupAccount(
         @Path("accountNumber") String accountNumber
@@ -83,9 +97,33 @@ public interface CustomerApiService {
     @POST("api/transactions/mortgage-pay")
     Call<ApiResponse<CustomerModels.TransactionResult>> payMortgage(@Body Map<String, Object> body);
 
+    @GET("api/transactions/receipts")
+    Call<CustomerModels.ReceiptsPage> getReceipts(
+        @Query("q") String q,
+        @Query("category") String category,
+        @Query("limit") int limit,
+        @Query("offset") int offset
+    );
+
+    @GET("api/transactions/{traceId}/receipt")
+    Call<ApiResponse<CustomerModels.ReceiptItem>> getReceipt(
+        @Path("traceId") String traceId
+    );
+
+    @POST("api/transactions/{traceId}/receipt/email")
+    Call<ApiResponse<CustomerModels.EmailSendResult>> sendReceiptEmail(
+        @Path("traceId") String traceId
+    );
+
     @GET("api/utilities/catalog/{serviceType}")
     Call<ApiResponse<Map<String, Object>>> getUtilityCatalog(
         @Path("serviceType") String serviceType
+    );
+
+    @GET("api/utilities/bills/lookup")
+    Call<ApiResponse<CustomerModels.BillLookupResult>> lookupUtilityBill(
+        @Query("serviceType") String serviceType,
+        @Query("billCode") String billCode
     );
 
     @GET("api/utilities/bills")
@@ -115,4 +153,13 @@ public interface CustomerApiService {
 
     @POST("api/auth/change-password")
     Call<ApiResponse<Void>> changePassword(@Body Map<String, String> body);
+
+    @GET("api/auth/pin/status")
+    Call<ApiResponse<CustomerModels.PinStatus>> getPinStatus();
+
+    @POST("api/auth/pin/setup")
+    Call<ApiResponse<CustomerModels.PinStatus>> setupPin(@Body Map<String, String> body);
+
+    @POST("api/auth/pin/verify")
+    Call<ApiResponse<Map<String, Object>>> verifyPin(@Body Map<String, String> body);
 }

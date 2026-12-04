@@ -256,46 +256,78 @@ export async function askAiAssistant(message: string) {
     };
   }
 
+  const systemInstruction =
+    'Bạn là trợ lý ngân hàng PHL Mobile Banking. Trả lời ngắn gọn, lịch sự bằng tiếng Việt, không dùng emoji. Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE].';
+
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${env.integrations.geminiApiKey}`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text:
-                  'Bạn là trợ lý ngân hàng PHL Mobile Banking. Trả lời ngắn gọn, lịch sự bằng tiếng Việt, không dùng emoji. Không tự thực hiện chuyển tiền hay sửa số dư. Nếu câu hỏi liên quan đến một chức năng trong app, hãy thêm đúng 1 mã token phù hợp ở cuối câu trả lời trong danh sách: [ACTION_TRANSFER], [ACTION_PAY_BILL], [ACTION_TOPUP], [ACTION_HISTORY], [ACTION_SAVINGS], [ACTION_MORTGAGE], [ACTION_MAP], [ACTION_PROFILE]. Câu hỏi: ' +
-                  message,
-              },
-            ],
-          },
-        ],
-      }),
-    });
+    let rawAiText: string | undefined;
+    const useOpenAiCompatible =
+      env.integrations.geminiApiKey.startsWith('sk-') ||
+      (Boolean(env.integrations.geminiBaseUrl) &&
+        !env.integrations.geminiBaseUrl.includes('googleapis.com'));
 
-    if (response.ok) {
-      const json = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const rawAiText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (rawAiText) {
-        const tokenMatch = rawAiText.match(ACTION_TOKEN_REGEX);
-        const extractedToken = tokenMatch?.[0] as ActionToken | undefined;
-        const resolvedAction = extractedToken ? ACTION_CATALOG[extractedToken] : suggestedAction;
-        const cleanReply = rawAiText.replace(ACTION_TOKEN_REGEX, '').trim() || fallbackReply;
+    if (useOpenAiCompatible) {
+      const endpoint = `${env.integrations.geminiBaseUrl}/v1/chat/completions`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.integrations.geminiApiKey}`,
+        },
+        body: JSON.stringify({
+          model: env.integrations.geminiModel,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: message },
+          ],
+        }),
+      });
 
-        return {
-          reply: cleanReply,
-          suggestedAction: resolvedAction,
-          source: 'GEMINI_API',
+      if (response.ok) {
+        const json = (await response.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
         };
+        rawAiText = json.choices?.[0]?.message?.content?.trim();
+      } else {
+        const errText = await response.text();
+        console.error(`[AI Proxy Error] HTTP ${response.status} ${response.statusText}:`, errText);
       }
     } else {
-      const errText = await response.text();
-      console.error(`[Gemini API Error] HTTP ${response.status} ${response.statusText}:`, errText);
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${env.integrations.geminiModel}:generateContent?key=${env.integrations.geminiApiKey}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [{ text: `${systemInstruction} Câu hỏi: ${message}` }],
+            },
+          ],
+        }),
+      });
+
+      if (response.ok) {
+        const json = (await response.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        rawAiText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      } else {
+        const errText = await response.text();
+        console.error(`[Gemini API Error] HTTP ${response.status} ${response.statusText}:`, errText);
+      }
+    }
+
+    if (rawAiText) {
+      const tokenMatch = rawAiText.match(ACTION_TOKEN_REGEX);
+      const extractedToken = tokenMatch?.[0] as ActionToken | undefined;
+      const resolvedAction = extractedToken ? ACTION_CATALOG[extractedToken] : suggestedAction;
+      const cleanReply = rawAiText.replace(ACTION_TOKEN_REGEX, '').trim() || fallbackReply;
+
+      return {
+        reply: cleanReply,
+        suggestedAction: resolvedAction,
+        source: 'GEMINI_API',
+      };
     }
   } catch (err) {
     console.error('[Gemini API Exception]', err);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, requireRole, revokeToken } from '../middleware/authMiddleware';
 import * as authService from '../services/authService';
 import * as otpService from '../services/otpService';
+import { AppError } from '../utils/errors';
 
 const router = Router();
 
@@ -141,10 +142,61 @@ router.patch('/me', requireAuth, requireRole('CUSTOMER'), async (req, res, next)
         phone: z.string().min(9).max(15).optional(),
         email: z.string().email().optional(),
         address: z.string().min(5).max(255).optional(),
+        pin: z.string().regex(/^\d{6}$/).optional(),
       })
       .parse(req.body);
-    const profile = await authService.updateCustomerContact(req.user!.userId, body);
+    const pinStatus = await authService.getPinStatus(req.user!.userId);
+    if (pinStatus.hasPin) {
+      if (!body.pin) {
+        throw new AppError(400, 'PIN_REQUIRED', 'Vui lòng nhập mã PIN 6 số để xác nhận thay đổi.');
+      }
+      await authService.verifyTransactionPin(req.user!.userId, body.pin);
+    }
+    const { pin: _pin, ...contactUpdates } = body;
+    const profile = await authService.updateCustomerContact(req.user!.userId, contactUpdates);
     res.json({ success: true, data: profile });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/pin/status', requireAuth, async (req, res, next) => {
+  try {
+    const data = await authService.getPinStatus(req.user!.userId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/pin/setup', requireAuth, async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        currentPassword: z.string().min(4),
+        newPin: z.string().regex(/^\d{6}$/, 'Mã PIN phải gồm đúng 6 chữ số'),
+        currentPin: z.string().regex(/^\d{6}$/).optional(),
+      })
+      .parse(req.body);
+    const data = await authService.setupTransactionPin({
+      userId: req.user!.userId,
+      ...body,
+    });
+    res.json({ success: true, message: 'Thiết lập mã PIN giao dịch thành công', data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/pin/verify', requireAuth, async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        pin: z.string().regex(/^\d{6}$/, 'Mã PIN phải gồm đúng 6 chữ số'),
+      })
+      .parse(req.body);
+    const data = await authService.verifyTransactionPin(req.user!.userId, body.pin);
+    res.json({ success: true, data });
   } catch (err) {
     next(err);
   }

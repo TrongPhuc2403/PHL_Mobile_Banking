@@ -43,6 +43,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import vn.edu.tdtu.phlbanking.R;
 import vn.edu.tdtu.phlbanking.data.local.SessionManager;
+import vn.edu.tdtu.phlbanking.databinding.ItemVirtualCardAccountBinding;
 import vn.edu.tdtu.phlbanking.data.model.ApiResponse;
 import vn.edu.tdtu.phlbanking.data.model.CustomerModels;
 import vn.edu.tdtu.phlbanking.data.remote.ApiClient;
@@ -55,6 +56,7 @@ import vn.edu.tdtu.phlbanking.databinding.ItemHistoryRowBinding;
 import vn.edu.tdtu.phlbanking.databinding.ItemRepaymentRowBinding;
 import vn.edu.tdtu.phlbanking.ui.auth.LoginActivity;
 import vn.edu.tdtu.phlbanking.ui.common.ApiErrors;
+import vn.edu.tdtu.phlbanking.ui.common.BankNotificationHelper;
 import vn.edu.tdtu.phlbanking.ui.common.MotionHelper;
 import vn.edu.tdtu.phlbanking.utils.CurrencyUtils;
 
@@ -84,6 +86,7 @@ public class CustomerAccountsFragment extends Fragment {
     private long lastTotalBalance = 0L;
     private Call<ApiResponse<List<CustomerModels.BankAccountItem>>> accountsCall;
     private Call<ApiResponse<List<CustomerModels.MortgageLoanItem>>> mortgagesCall;
+    private Call<ApiResponse<List<CustomerModels.VirtualCardItem>>> virtualCardsCall;
     private Call<CustomerModels.HistoryPage> historyCall;
     private AlertDialog historyFilterDialog;
     private HistoryAdapter historyAdapter;
@@ -199,6 +202,8 @@ public class CustomerAccountsFragment extends Fragment {
             accountsCall = null;
             if (mortgagesCall != null) mortgagesCall.cancel();
             mortgagesCall = null;
+            if (virtualCardsCall != null) virtualCardsCall.cancel();
+            virtualCardsCall = null;
             loadData();
         }
         for (ShimmerCardState state : shimmerCards) {
@@ -217,8 +222,10 @@ public class CustomerAccountsFragment extends Fragment {
         mortgageCardsByAcc.clear();
         if (accountsCall != null) accountsCall.cancel();
         if (mortgagesCall != null) mortgagesCall.cancel();
+        if (virtualCardsCall != null) virtualCardsCall.cancel();
         accountsCall = null;
         mortgagesCall = null;
+        virtualCardsCall = null;
         cancelHistoryCall();
         if (historyFilterDialog != null) historyFilterDialog.dismiss();
         historyFilterDialog = null;
@@ -275,6 +282,7 @@ public class CustomerAccountsFragment extends Fragment {
     }
 
     private void loadData() {
+        loadVirtualCards();
         if (accountsCall != null) return;
         accountsCall = ApiClient.customerApi(requireContext()).getAccounts();
         accountsCall.enqueue(
@@ -816,6 +824,34 @@ public class CustomerAccountsFragment extends Fragment {
         binding.btnToggleAccountHistory.setOnClickListener(v -> showHistory(!historyVisible));
         binding.btnHistoryAccountFilter.setOnClickListener(v -> showHistoryAccountFilter());
         binding.btnRetryAccountHistory.setOnClickListener(v -> loadHistoryPage());
+        binding.edtHistorySearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                filterHistoryRows(s == null ? "" : s.toString());
+            }
+        });
+    }
+
+    private final List<CustomerModels.HistoryItem> allHistoryRows = new ArrayList<>();
+
+    private void filterHistoryRows(@NonNull String query) {
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        historyRows.clear();
+        if (q.isEmpty()) {
+            historyRows.addAll(allHistoryRows);
+        } else {
+            for (CustomerModels.HistoryItem item : allHistoryRows) {
+                String haystack = (safe(item.traceId) + " " + safe(item.content) + " " +
+                    safe(item.toAccName) + " " + safe(item.transactionType) + " " + safe(item.accountNumber))
+                    .toLowerCase(Locale.ROOT);
+                if (haystack.contains(q)) {
+                    historyRows.add(item);
+                }
+            }
+        }
+        historyAdapter.notifyDataSetChanged();
+        renderHistoryState();
     }
 
     private void showHistory(boolean visible) {
@@ -898,6 +934,7 @@ public class CustomerAccountsFragment extends Fragment {
     private void resetHistory() {
         cancelHistoryCall();
         int oldCount = historyRows.size();
+        allHistoryRows.clear();
         historyRows.clear();
         if (oldCount > 0) historyAdapter.notifyItemRangeRemoved(0, oldCount);
         binding.rvAccountHistory.scrollToPosition(0);
@@ -945,11 +982,19 @@ public class CustomerAccountsFragment extends Fragment {
                     return;
                 }
                 int start = historyRows.size();
-                historyRows.addAll(page.data);
-                historyOffset = offset + page.limit;
-                hasMoreHistory = page.hasMore && !page.data.isEmpty();
-                if (!page.data.isEmpty()) historyAdapter.notifyItemRangeInserted(start, page.data.size());
-                renderHistoryState();
+                allHistoryRows.addAll(page.data);
+                String q = binding.edtHistorySearch.getText() == null ? "" : binding.edtHistorySearch.getText().toString().trim();
+                if (q.isEmpty()) {
+                    historyRows.addAll(page.data);
+                    historyOffset = offset + page.limit;
+                    hasMoreHistory = page.hasMore && !page.data.isEmpty();
+                    if (!page.data.isEmpty()) historyAdapter.notifyItemRangeInserted(start, page.data.size());
+                    renderHistoryState();
+                } else {
+                    historyOffset = offset + page.limit;
+                    hasMoreHistory = page.hasMore && !page.data.isEmpty();
+                    filterHistoryRows(q);
+                }
             }
 
             @Override
@@ -1182,7 +1227,11 @@ public class CustomerAccountsFragment extends Fragment {
                 Toast.makeText(requireContext(), "Vui lòng nhập đủ 6 số OTP", Toast.LENGTH_SHORT).show();
                 return;
             }
-            executeMortgagePayment(sheet, sheetBinding, sourceAcc.accountNumber, loan, item, idempotencyKey, otp);
+            vn.edu.tdtu.phlbanking.ui.common.PinDialogHelper.requirePin(
+                requireContext(),
+                "Xác nhận thanh toán kỳ " + item.periodNo + " (" + CurrencyUtils.formatVnd(item.totalAmount) + ")",
+                pin -> executeMortgagePayment(sheet, sheetBinding, sourceAcc.accountNumber, loan, item, idempotencyKey, otp)
+            );
         });
 
         sheet.show();
@@ -1294,6 +1343,7 @@ public class CustomerAccountsFragment extends Fragment {
                         }
                         loadData();
                         resetHistory();
+                        BankNotificationHelper.syncAndShowNewNotifications(requireContext());
                     } else {
                         MotionHelper.shakeError(sheetBinding.btnExecuteTransaction);
                         Toast.makeText(
@@ -1315,6 +1365,111 @@ public class CustomerAccountsFragment extends Fragment {
                 }
             }
         );
+    }
+
+    private void loadVirtualCards() {
+        if (!isAdded() || binding == null || virtualCardsCall != null) return;
+        virtualCardsCall = ApiClient.customerApi(requireContext()).getVirtualCards();
+        virtualCardsCall.enqueue(
+            new Callback<ApiResponse<List<CustomerModels.VirtualCardItem>>>() {
+                @Override
+                public void onResponse(
+                    @NonNull Call<ApiResponse<List<CustomerModels.VirtualCardItem>>> call,
+                    @NonNull Response<ApiResponse<List<CustomerModels.VirtualCardItem>>> response
+                ) {
+                    if (binding == null || call != virtualCardsCall) return;
+                    virtualCardsCall = null;
+                    if (response.code() == 401) {
+                        handleSessionExpired();
+                        return;
+                    }
+                    if (!response.isSuccessful() || response.body() == null) {
+                        renderVirtualCards(new ArrayList<>());
+                        return;
+                    }
+                    renderVirtualCards(
+                        response.body().data != null ? response.body().data : new ArrayList<>()
+                    );
+                }
+
+                @Override
+                public void onFailure(
+                    @NonNull Call<ApiResponse<List<CustomerModels.VirtualCardItem>>> call,
+                    @NonNull Throwable t
+                ) {
+                    if (binding == null || call != virtualCardsCall) return;
+                    virtualCardsCall = null;
+                    renderVirtualCards(new ArrayList<>());
+                }
+            }
+        );
+    }
+
+    private void renderVirtualCards(@NonNull List<CustomerModels.VirtualCardItem> cards) {
+        if (binding == null || !isAdded()) return;
+        binding.tvAccountsVirtualCardCount.setText(cards.size() + " thẻ");
+        binding.containerAccountsVirtualCards.removeAllViews();
+        if (cards.isEmpty()) {
+            binding.tvAccountsVirtualCardsEmpty.setVisibility(View.VISIBLE);
+            return;
+        }
+        binding.tvAccountsVirtualCardsEmpty.setVisibility(View.GONE);
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        for (CustomerModels.VirtualCardItem card : cards) {
+            ItemVirtualCardAccountBinding cb = ItemVirtualCardAccountBinding.inflate(
+                inflater,
+                binding.containerAccountsVirtualCards,
+                false
+            );
+            boolean isActive = "ACTIVE".equalsIgnoreCase(card.status);
+            String network = "MASTERCARD".equalsIgnoreCase(card.cardNetwork) ? "MASTERCARD" : "VISA";
+            cb.tvItemVirtualCardNetwork.setText("PHL VIRTUAL · " + network);
+            cb.tvItemVirtualCardStatus.setText(isActive ? "HOẠT ĐỘNG" : "ĐÃ KHÓA");
+            cb.tvItemVirtualCardStatus.setBackgroundResource(
+                isActive ? R.drawable.bg_pill_emerald : R.drawable.bg_pill_danger
+            );
+            cb.tvItemVirtualCardStatus.setTextColor(
+                ContextCompat.getColor(
+                    requireContext(),
+                    isActive ? R.color.phl_emerald_dark : R.color.phl_danger
+                )
+            );
+            cb.tvItemVirtualCardNumber.setText(
+                VirtualCardDetailHelper.formatMaskedCardNumber(card.cardNumber)
+            );
+            cb.tvItemVirtualCardHolder.setText(
+                card.cardHolderName != null
+                    ? card.cardHolderName.toUpperCase(Locale.ROOT)
+                    : "PHL MEMBER"
+            );
+            cb.tvItemVirtualCardExpiry.setText(
+                String.format(
+                    Locale.US,
+                    "EXP %02d/%02d · CVC •••",
+                    card.expiryMonth,
+                    card.expiryYear % 100
+                )
+            );
+            String accTypeLabel = "SAVINGS".equalsIgnoreCase(card.accountType)
+                ? "TK Tiết kiệm"
+                : "TK Thanh toán";
+            cb.tvItemVirtualCardLinked.setText(
+                accTypeLabel + " " + card.accountNumber + " · " +
+                    CurrencyUtils.formatVnd(card.availableBalance)
+            );
+            cb.getRoot().setOnClickListener(v ->
+                VirtualCardDetailHelper.openWithPin(
+                    requireContext(),
+                    card,
+                    this::loadVirtualCards,
+                    () -> ((CustomerMainActivity) requireActivity()).openUtilities(
+                        CustomerUtilitiesFragment.Mode.ALL
+                    )
+                )
+            );
+            MotionHelper.applyTactilePress(cb.getRoot());
+            binding.containerAccountsVirtualCards.addView(cb.getRoot());
+        }
     }
 
     private String safe(String s) {

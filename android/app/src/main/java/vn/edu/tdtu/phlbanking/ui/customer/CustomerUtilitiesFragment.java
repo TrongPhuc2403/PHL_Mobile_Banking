@@ -63,6 +63,7 @@ import vn.edu.tdtu.phlbanking.databinding.BottomSheetUtilityBookingBinding;
 import vn.edu.tdtu.phlbanking.databinding.FragmentCustomerUtilitiesBinding;
 import vn.edu.tdtu.phlbanking.databinding.ItemUtilityTileBinding;
 import vn.edu.tdtu.phlbanking.ui.common.ApiErrors;
+import vn.edu.tdtu.phlbanking.ui.common.BankNotificationHelper;
 import vn.edu.tdtu.phlbanking.ui.common.MotionHelper;
 import vn.edu.tdtu.phlbanking.utils.CurrencyUtils;
 
@@ -81,6 +82,9 @@ public class CustomerUtilitiesFragment extends Fragment {
     private final List<CustomerModels.BankAccountItem> transactableAccounts = new ArrayList<>();
     @Nullable
     private CustomerModels.BankAccountItem selectedPayAccount;
+    private final List<CustomerModels.VirtualCardItem> virtualCards = new ArrayList<>();
+    @Nullable
+    private CustomerModels.VirtualCardItem selectedVirtualCard;
     private final Map<String, CustomerModels.UtilityBillItem> billItems = new HashMap<>();
     private Call<ApiResponse<List<CustomerModels.UtilityBillItem>>> billsCall;
 
@@ -210,16 +214,60 @@ public class CustomerUtilitiesFragment extends Fragment {
             @Override
             public void onFailure(@NonNull Call<ApiResponse<List<CustomerModels.BankAccountItem>>> c, @NonNull Throwable t) { }
         });
+        loadVirtualCards();
+    }
+
+    private void loadVirtualCards() {
+        ApiClient.customerApi(requireContext()).getVirtualCards().enqueue(
+            new Callback<ApiResponse<List<CustomerModels.VirtualCardItem>>>() {
+                @Override
+                public void onResponse(
+                    @NonNull Call<ApiResponse<List<CustomerModels.VirtualCardItem>>> c,
+                    @NonNull Response<ApiResponse<List<CustomerModels.VirtualCardItem>>> response
+                ) {
+                    if (!isAdded() || binding == null || !response.isSuccessful() || response.body() == null) return;
+                    Long prevCardId = selectedVirtualCard != null ? selectedVirtualCard.id : null;
+                    virtualCards.clear();
+                    CustomerModels.VirtualCardItem matchedCard = null;
+                    if (response.body().data != null) {
+                        for (CustomerModels.VirtualCardItem card : response.body().data) {
+                            if ("ACTIVE".equalsIgnoreCase(card.status)) {
+                                virtualCards.add(card);
+                                if (prevCardId != null && prevCardId == card.id) {
+                                    matchedCard = card;
+                                }
+                            }
+                        }
+                    }
+                    selectedVirtualCard = matchedCard;
+                    updateUtilityAccountPill();
+                }
+
+                @Override
+                public void onFailure(@NonNull Call<ApiResponse<List<CustomerModels.VirtualCardItem>>> c, @NonNull Throwable t) { }
+            }
+        );
     }
 
     private void updateUtilityAccountPill() {
         if (binding == null) return;
+        if (selectedVirtualCard != null) {
+            String digits = selectedVirtualCard.cardNumber != null ? selectedVirtualCard.cardNumber : "";
+            String last4 = digits.length() >= 4 ? digits.substring(digits.length() - 4) : digits;
+            String network = "MASTERCARD".equalsIgnoreCase(selectedVirtualCard.cardNetwork) ? "Mastercard" : "Visa";
+            String switchHint = (transactableAccounts.size() + virtualCards.size()) > 1 ? " · Đổi nguồn" : "";
+            binding.tvUtilitiesCheckingPill.setText(
+                "Thẻ " + network + " •••• " + last4 + " (TK " + selectedVirtualCard.accountNumber + " · " +
+                    CurrencyUtils.formatVnd(selectedVirtualCard.availableBalance) + ")" + switchHint
+            );
+            return;
+        }
         if (selectedPayAccount == null) {
             binding.tvUtilitiesCheckingPill.setText("Chưa có tài khoản thanh toán khả dụng");
             return;
         }
         String typeLabel = "SAVINGS".equalsIgnoreCase(selectedPayAccount.accountType) ? "TK Tiết kiệm" : "TK Thanh toán";
-        String switchHint = transactableAccounts.size() > 1 ? " · Đổi TK" : "";
+        String switchHint = (transactableAccounts.size() + virtualCards.size()) > 1 ? " · Đổi nguồn" : "";
         binding.tvUtilitiesCheckingPill.setText(
             typeLabel + ": " + selectedPayAccount.accountNumber + " (" +
                 CurrencyUtils.formatVnd(selectedPayAccount.availableBalance) + ")" + switchHint
@@ -228,20 +276,40 @@ public class CustomerUtilitiesFragment extends Fragment {
 
     private void showUtilityAccountPicker(@Nullable Runnable onPicked) {
         if (!isAdded() || getContext() == null) return;
-        if (transactableAccounts.isEmpty()) {
+        int totalOptions = transactableAccounts.size() + virtualCards.size();
+        if (totalOptions == 0) {
             Toast.makeText(requireContext(), "Chưa tải được tài khoản nguồn. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
             return;
         }
-        String[] labels = new String[transactableAccounts.size()];
-        for (int i = 0; i < transactableAccounts.size(); i++) {
-            CustomerModels.BankAccountItem acc = transactableAccounts.get(i);
+        String[] labels = new String[totalOptions];
+        int idx = 0;
+        for (CustomerModels.VirtualCardItem card : virtualCards) {
+            String digits = card.cardNumber != null ? card.cardNumber : "";
+            String last4 = digits.length() >= 4 ? digits.substring(digits.length() - 4) : digits;
+            String network = "MASTERCARD".equalsIgnoreCase(card.cardNetwork) ? "Mastercard" : "Visa";
+            labels[idx++] = "Thẻ " + network + " •••• " + last4 + " · TK " + card.accountNumber +
+                " (" + CurrencyUtils.formatVnd(card.availableBalance) + ")";
+        }
+        for (CustomerModels.BankAccountItem acc : transactableAccounts) {
             String typeLabel = "SAVINGS".equalsIgnoreCase(acc.accountType) ? "TK Tiết kiệm" : "TK Thanh toán";
-            labels[i] = typeLabel + " · " + acc.accountNumber + " (" + CurrencyUtils.formatVnd(acc.availableBalance) + ")";
+            labels[idx++] = typeLabel + " · " + acc.accountNumber + " (" + CurrencyUtils.formatVnd(acc.availableBalance) + ")";
         }
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Chọn tài khoản nguồn thanh toán")
+            .setTitle("Chọn thẻ hoặc tài khoản nguồn thanh toán")
             .setItems(labels, (d, which) -> {
-                selectedPayAccount = transactableAccounts.get(which);
+                if (which < virtualCards.size()) {
+                    CustomerModels.VirtualCardItem card = virtualCards.get(which);
+                    selectedVirtualCard = card;
+                    for (CustomerModels.BankAccountItem acc : transactableAccounts) {
+                        if (acc.accountNumber != null && acc.accountNumber.equals(card.accountNumber)) {
+                            selectedPayAccount = acc;
+                            break;
+                        }
+                    }
+                } else {
+                    selectedVirtualCard = null;
+                    selectedPayAccount = transactableAccounts.get(which - virtualCards.size());
+                }
                 updateUtilityAccountPill();
                 if (onPicked != null) onPicked.run();
             })
@@ -328,13 +396,9 @@ public class CustomerUtilitiesFragment extends Fragment {
             MotionHelper.applyTactilePress(tile.getRoot());
             tile.getRoot().setOnClickListener(v -> {
                 if (isBillServiceType(type)) {
-                    if (tileAmount <= 0) {
-                        Toast.makeText(requireContext(), "Hóa đơn " + label + " đã được thanh toán (0 VNĐ)", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    openUtilityPaySheet(type, label, tileSupplier, tileAmount, tileBillCode, null);
+                    openBookingForm(type, label, tileSupplier, tileAmount, tileBillCode);
                 } else {
-                    openBookingForm(type, label, tileSupplier, tileAmount);
+                    openBookingForm(type, label, tileSupplier, tileAmount, null);
                 }
             });
             binding.gridUtilities.addView(tile.getRoot());
@@ -368,6 +432,10 @@ public class CustomerUtilitiesFragment extends Fragment {
     }
 
     private void openBookingForm(String type, String label, String defaultSupplier, long suggestedAmount) {
+        openBookingForm(type, label, defaultSupplier, suggestedAmount, null);
+    }
+
+    private void openBookingForm(String type, String label, String defaultSupplier, long suggestedAmount, @Nullable String initialBillCode) {
         if (!isAdded() || getContext() == null) return;
         final BottomSheetDialog dialog = new BottomSheetDialog(new ContextThemeWrapper(requireContext(), R.style.Theme_PHLBanking));
         final BottomSheetUtilityBookingBinding form = BottomSheetUtilityBookingBinding.inflate(LayoutInflater.from(dialog.getContext()));
@@ -375,7 +443,7 @@ public class CustomerUtilitiesFragment extends Fragment {
         final CountDownTimer[] timer = {null};
         final long[] amount = {suggestedAmount};
         final String[] supplier = {defaultSupplier};
-        final String[] billCode = {null};
+        final String[] billCode = {initialBillCode};
         final int[] nights = {1};
         final long[] roomRate = {2_450_000};
         final Set<String> chosenSeats = new LinkedHashSet<>();
@@ -386,11 +454,39 @@ public class CustomerUtilitiesFragment extends Fragment {
         final TextInputEditText[] flightIdInput = {null};
 
         form.tvBookingTitle.setText(label);
-        form.edtBookingSupplier.setVisibility(View.GONE);
-        form.edtBookingDetails.setVisibility(View.GONE);
+        form.tilBookingSupplier.setVisibility(View.GONE);
+        form.tilBookingDetails.setVisibility(View.GONE);
         form.edtBookingAmount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         form.edtBookingAmount.setEnabled(false);
         LinearLayout content = form.layoutBookingSpecific;
+
+        Runnable updateBookingSourceCard = () -> {
+            if (!dialog.isShowing()) return;
+            if (selectedVirtualCard != null) {
+                String digits = selectedVirtualCard.cardNumber != null ? selectedVirtualCard.cardNumber : "";
+                String last4 = digits.length() >= 4 ? digits.substring(digits.length() - 4) : digits;
+                String network = "MASTERCARD".equalsIgnoreCase(selectedVirtualCard.cardNetwork) ? "Mastercard" : "Visa";
+                form.tvBookingSourceTitle.setText(
+                    "Thẻ " + network + " •••• " + last4 + " · TK " + selectedVirtualCard.accountNumber
+                );
+                form.tvBookingSourceBalance.setText(
+                    "Số dư khả dụng: " + CurrencyUtils.formatVnd(selectedVirtualCard.availableBalance)
+                );
+            } else if (selectedPayAccount != null) {
+                String typeLabel = "SAVINGS".equalsIgnoreCase(selectedPayAccount.accountType)
+                    ? "TK Tiết kiệm"
+                    : "TK Thanh toán";
+                form.tvBookingSourceTitle.setText(typeLabel + " · " + selectedPayAccount.accountNumber);
+                form.tvBookingSourceBalance.setText(
+                    "Số dư khả dụng: " + CurrencyUtils.formatVnd(selectedPayAccount.availableBalance)
+                );
+            } else {
+                form.tvBookingSourceTitle.setText("Chưa chọn nguồn thanh toán");
+                form.tvBookingSourceBalance.setText("Chạm Đổi nguồn để chọn thẻ hoặc tài khoản");
+            }
+        };
+        updateBookingSourceCard.run();
+        form.btnChangeBookingSource.setOnClickListener(v -> showUtilityAccountPicker(updateBookingSourceCard));
 
         java.util.function.Consumer<String> addSection = title -> {
             TextView text = new TextView(dialog.getContext());
@@ -456,7 +552,102 @@ public class CustomerUtilitiesFragment extends Fragment {
             }.start();
         };
 
-        if ("TOPUP".equals(type)) {
+        if (isBillServiceType(type)) {
+            form.tilBookingSupplier.setVisibility(View.VISIBLE);
+            form.edtBookingSupplier.setText(defaultSupplier);
+            form.edtBookingSupplier.setEnabled(false);
+            form.tilBookingDetails.setVisibility(View.VISIBLE);
+            form.tilBookingAmount.setVisibility(View.GONE);
+            String seedCode = initialBillCode != null && !initialBillCode.trim().isEmpty()
+                ? initialBillCode.trim()
+                : ("ELECTRIC".equals(type) ? "PE0700123456" : "WATER".equals(type) ? "WA0700987654" : "ECO-20261123-8899");
+            form.edtBookingDetails.setText(seedCode);
+            form.btnLookupBill.setVisibility(View.VISIBLE);
+            form.tvBookingCatalog.setText("Kiểm tra nguồn thanh toán, nhập mã khách hàng rồi bấm Tra cứu hóa đơn.");
+
+            Runnable performLookup = () -> {
+                String code = text(form.edtBookingDetails);
+                if (code.length() < 3) {
+                    form.edtBookingDetails.setError("Nhập tối thiểu 3 ký tự");
+                    return;
+                }
+                form.btnLookupBill.setEnabled(false);
+                form.btnLookupBill.setText("Đang tra cứu...");
+                Call<ApiResponse<CustomerModels.BillLookupResult>> lookupCall =
+                    ApiClient.customerApi(requireContext()).lookupUtilityBill(type, code);
+                calls.add(lookupCall);
+                lookupCall.enqueue(new Callback<ApiResponse<CustomerModels.BillLookupResult>>() {
+                    @Override
+                    public void onResponse(
+                        @NonNull Call<ApiResponse<CustomerModels.BillLookupResult>> c,
+                        @NonNull Response<ApiResponse<CustomerModels.BillLookupResult>> r
+                    ) {
+                        if (!dialog.isShowing()) return;
+                        form.btnLookupBill.setEnabled(true);
+                        form.btnLookupBill.setText("Tra cứu hóa đơn");
+                        if (r.isSuccessful() && r.body() != null && r.body().data != null) {
+                            CustomerModels.BillLookupResult b = r.body().data;
+                            billCode[0] = b.billCode;
+                            if (b.supplier != null && !b.supplier.isEmpty()) {
+                                supplier[0] = b.supplier;
+                                form.edtBookingSupplier.setText(b.supplier);
+                            }
+                            boolean isPaid = "PAID".equalsIgnoreCase(b.status);
+                            long billAmt = isPaid ? 0L : Math.max(0L, b.amount);
+                            amount[0] = billAmt;
+                            form.edtBookingAmount.setText(String.valueOf(billAmt));
+                            form.cardBillLookupResult.setVisibility(View.VISIBLE);
+                            form.tvBillLookupStatus.setText(isPaid ? "ĐÃ THANH TOÁN" : "CHƯA THANH TOÁN");
+                            form.tvBillLookupStatus.setBackgroundResource(
+                                isPaid ? R.drawable.bg_pill_emerald : R.drawable.bg_m2_pill_warning
+                            );
+                            form.tvBillLookupStatus.setTextColor(ContextCompat.getColor(
+                                requireContext(),
+                                isPaid ? R.color.phl_emerald_dark : R.color.phl_warning
+                            ));
+                            form.tvBillLookupPeriod.setText(
+                                b.period != null ? "Kỳ " + b.period : (b.dueDate != null ? b.dueDate : "")
+                            );
+                            form.tvBillLookupAmountHero.setText(
+                                CurrencyUtils.formatVnd(isPaid ? b.originalAmount : billAmt)
+                            );
+
+                            StringBuilder details = new StringBuilder();
+                            details.append("Mã tra cứu: ").append(b.billCode != null ? b.billCode : code);
+                            if (b.customerName != null) details.append("\nKhách hàng: ").append(b.customerName);
+                            if (b.address != null) details.append("\nĐịa chỉ: ").append(b.address);
+                            if (b.oldIndex != null && b.newIndex != null) {
+                                details.append("\nChỉ số tiêu thụ: ").append(b.oldIndex).append(" → ").append(b.newIndex)
+                                    .append(" (").append(b.usageLabel != null ? b.usageLabel : "").append(")");
+                            }
+                            if (b.orderTitle != null) details.append("\nĐơn hàng: ").append(b.orderTitle);
+                            if (b.merchantName != null) details.append("\nĐối tác: ").append(b.merchantName);
+                            if (b.dueDate != null) details.append("\nHạn thanh toán: ").append(b.dueDate);
+                            form.tvBillLookupDetails.setText(details.toString());
+
+                            form.btnBookingContinue.setEnabled(!isPaid && billAmt > 0);
+                            form.btnBookingContinue.setText(isPaid ? "Hóa đơn đã thanh toán" : "Tiếp tục thanh toán");
+                        } else {
+                            Toast.makeText(requireContext(), ApiErrors.message(r, "Không tra cứu được hóa đơn"), Toast.LENGTH_SHORT).show();
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(
+                        @NonNull Call<ApiResponse<CustomerModels.BillLookupResult>> c,
+                        @NonNull Throwable t
+                    ) {
+                        if (!dialog.isShowing()) return;
+                        form.btnLookupBill.setEnabled(true);
+                        form.btnLookupBill.setText("Tra cứu hóa đơn");
+                        Toast.makeText(requireContext(), "Mất kết nối khi tra cứu hóa đơn", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            };
+
+            form.btnLookupBill.setOnClickListener(v -> performLookup.run());
+            performLookup.run();
+        } else if ("TOPUP".equals(type)) {
             addSection.accept("Số điện thoại");
             TextInputEditText phoneField = addField.apply("SĐT (10 chữ số, bắt đầu bằng 0)");
             phoneInput[0] = phoneField;
@@ -694,7 +885,7 @@ public class CustomerUtilitiesFragment extends Fragment {
             startHoldTimer.accept("Giữ phòng");
         }
 
-        if (!"TOPUP".equals(type)) {
+        if (!"TOPUP".equals(type) && !isBillServiceType(type)) {
             Call<ApiResponse<Map<String, Object>>> catalog = ApiClient.customerApi(requireContext()).getUtilityCatalog(type);
             calls.add(catalog);
             catalog.enqueue(new Callback<ApiResponse<Map<String, Object>>>() {
@@ -962,11 +1153,17 @@ public class CustomerUtilitiesFragment extends Fragment {
             body.remove("operation");
             body.put("otpCode", otp);
             if (activeEkycToken != null) body.put("ekycToken", activeEkycToken);
+            if (selectedVirtualCard != null) body.put("cardId", selectedVirtualCard.id);
 
-            sb.btnExecuteTransaction.setEnabled(false);
-            Call<ApiResponse<CustomerModels.TransactionResult>> call = ApiClient.customerApi(requireContext()).payUtility(body);
-            pendingPaymentCalls.add(call);
-            call.enqueue(new Callback<ApiResponse<CustomerModels.TransactionResult>>() {
+            vn.edu.tdtu.phlbanking.ui.common.PinDialogHelper.requirePin(
+                requireContext(),
+                "Xác nhận thanh toán " + label + " (" + CurrencyUtils.formatVnd(amount) + ")",
+                pin -> {
+                    if (!sheet.isShowing() || activePaymentSheet != sheet) return;
+                    sb.btnExecuteTransaction.setEnabled(false);
+                    Call<ApiResponse<CustomerModels.TransactionResult>> call = ApiClient.customerApi(requireContext()).payUtility(body);
+                    pendingPaymentCalls.add(call);
+                    call.enqueue(new Callback<ApiResponse<CustomerModels.TransactionResult>>() {
                 @Override
                 public void onResponse(@NonNull Call<ApiResponse<CustomerModels.TransactionResult>> c, @NonNull Response<ApiResponse<CustomerModels.TransactionResult>> r) {
                     if (c.isCanceled() || !sheet.isShowing() || activePaymentSheet != sheet) return;
@@ -991,6 +1188,7 @@ public class CustomerUtilitiesFragment extends Fragment {
                             loadUtilityBills();
                         }
                         loadCheckingAccount();
+                        BankNotificationHelper.syncAndShowNewNotifications(requireContext());
                         if (tx != null) {
                             ReceiptDialogHelper.showReceipt(requireContext(), tx.traceId, tx.type, tx.amount, tx.fee, tx.toAccName, tx.content, tx.createdAt);
                         }
@@ -1008,6 +1206,8 @@ public class CustomerUtilitiesFragment extends Fragment {
                     Toast.makeText(requireContext().getApplicationContext(), "Lỗi kết nối máy chủ", Toast.LENGTH_SHORT).show();
                 }
             });
+                }
+            );
         });
 
         sheet.show();

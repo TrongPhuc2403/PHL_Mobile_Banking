@@ -112,6 +112,8 @@ const originalGetConnection = pool.getConnection;
       if (/SELECT fullName FROM CustomerProfile/.test(sql))
         return [[{ fullName: 'Test Customer' }], []];
       if (/INSERT INTO Notification/.test(sql)) return [{ insertId: 1, affectedRows: 1 }, []];
+      if (/SELECT id, receiptCode FROM ElectronicReceipt/.test(sql)) return [[], []];
+      if (/INSERT INTO ElectronicReceipt/.test(sql)) return [{ insertId: 1, affectedRows: 1 }, []];
       if (/SELECT \* FROM Transaction WHERE id =/.test(sql)) return [[committedTx], []];
       throw new Error('Unexpected ledger SQL: ' + sql);
     },

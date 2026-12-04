@@ -121,7 +121,10 @@ export async function listCustomerNotifications(customerId: number, limit = 50) 
      LIMIT ?`,
     [customerId, Math.min(Math.max(limit, 1), 100)],
   );
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    isRead: Boolean(row.isRead),
+  }));
 }
 
 export async function markNotificationRead(customerId: number, notificationId: number) {

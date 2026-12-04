@@ -287,11 +287,23 @@
                         android:text="Bảo mật &amp; Phiên đăng nhập" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCustomerChangePassword"
+                        android:id="@+id/btnCustomerManagePin"
                         style="@style/Widget.PHL.Button.Outlined"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_md"
+                        android:text="Thiết lập / Đổi mã PIN giao dịch"
+                        app:icon="@drawable/ic_phl_shield"
+                        app:iconGravity="textStart"
+                        app:iconPadding="@dimen/space_sm"
+                        app:iconTint="@color/phl_navy" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCustomerChangePassword"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_sm"
                         android:text="Đổi mật khẩu"
                         app:icon="@drawable/ic_lock"
                         app:iconGravity="textStart"
