@@ -171,6 +171,17 @@
                             android:text="VCB" />
                     </com.google.android.material.textfield.TextInputLayout>
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnScanQrTransfer"
+                        style="@style/Widget.PHL.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        android:text="Quét mã QR để chuyển khoản"
+                        app:icon="@drawable/ic_grid"
+                        app:iconGravity="textStart"
+                        app:iconPadding="@dimen/space_sm" />
+
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/tilDestAccount"
                         style="@style/Widget.PHL.TextInputLayout"
@@ -184,8 +195,23 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:fontFeatureSettings="tnum"
+                            android:imeOptions="actionSearch"
+                            android:singleLine="true"
                             android:text="190010020002" />
                     </com.google.android.material.textfield.TextInputLayout>
+
+                    <TextView
+                        android:id="@+id/tvDestAccountOwner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        android:background="@drawable/bg_pill_emerald"
+                        android:paddingHorizontal="@dimen/space_sm"
+                        android:paddingVertical="@dimen/space_xs"
+                        android:textColor="@color/phl_emerald_dark"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/tilDestName"

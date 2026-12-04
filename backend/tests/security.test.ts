@@ -109,6 +109,9 @@ const originalGetConnection = pool.getConnection;
         return [{ affectedRows: 1 }, []];
       }
       if (/INSERT INTO BalanceFluctuation/.test(sql)) return [{ insertId: 1, affectedRows: 1 }, []];
+      if (/SELECT fullName FROM CustomerProfile/.test(sql))
+        return [[{ fullName: 'Test Customer' }], []];
+      if (/INSERT INTO Notification/.test(sql)) return [{ insertId: 1, affectedRows: 1 }, []];
       if (/SELECT \* FROM Transaction WHERE id =/.test(sql)) return [[committedTx], []];
       throw new Error('Unexpected ledger SQL: ' + sql);
     },

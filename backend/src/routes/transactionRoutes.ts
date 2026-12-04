@@ -133,6 +133,31 @@ router.post('/gateway-pay', async (req, res, next) => {
   }
 });
 
+router.post('/mortgage-pay', async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        fromAccountNumber: z.string().min(6),
+        loanId: z.number().int().positive(),
+        periodNo: z.number().int().positive(),
+        amount: z.number().int().positive(),
+        idempotencyKey: z.string().min(8).max(100),
+        otpCode: z.string().length(6),
+        ekycToken: z.string().optional(),
+      })
+      .parse(req.body);
+
+    const data = await transactionService.payMortgageInstallment({
+      userId: req.user!.userId,
+      customerId: req.user!.profileId,
+      ...body,
+    });
+    res.status(data.idempotentReplay ? 200 : 201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:traceId/receipt', async (req, res, next) => {
   try {
     const data = await transactionService.getTransactionReceipt(

@@ -152,6 +152,28 @@ public class CustomerModels {
 
         public List<HistoryItem> balanceAlerts;
         public List<PolicyAlert> policyAlerts;
+        public List<NotificationItem> notifications;
+    }
+
+    public static class NotificationItem {
+
+        public long id;
+        public long customerId;
+        public Long bankAccountId;
+        public Long transactionId;
+        public String accountNumber;
+        public String accountType;
+        public String ownerName;
+        public String category;
+        public String direction;
+        public Long amount;
+        public Long balanceBefore;
+        public Long balanceAfter;
+        public String traceId;
+        public String title;
+        public String message;
+        public boolean isRead;
+        public String createdAt;
     }
 
     public static class PolicyAlert {
@@ -160,5 +182,15 @@ public class CustomerModels {
         public String title;
         public String message;
         public String publishedAt;
+    }
+
+    public static class UtilityBillItem {
+
+        public String serviceType;
+        public String label;
+        public String supplier;
+        public String billCode;
+        public long amount;
+        public String status;
     }
 }

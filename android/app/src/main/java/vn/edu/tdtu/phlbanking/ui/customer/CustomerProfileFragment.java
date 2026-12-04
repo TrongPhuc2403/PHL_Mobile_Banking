@@ -320,28 +320,56 @@ public class CustomerProfileFragment extends Fragment {
                     ) {
                         return;
                     }
+                    List<CustomerModels.NotificationItem> sqlNotifications = response.body().data.notifications;
                     List<CustomerModels.PolicyAlert> alerts = response.body().data.policyAlerts;
                     binding.containerPolicyAlerts.removeAllViews();
-                    if (alerts != null && !alerts.isEmpty()) {
-                        binding.tvPolicyCountBadge.setText(String.valueOf(alerts.size()));
+                    int totalCount = (sqlNotifications != null ? sqlNotifications.size() : 0)
+                        + (alerts != null ? alerts.size() : 0);
+                    if (totalCount > 0) {
+                        binding.tvPolicyCountBadge.setText(String.valueOf(totalCount));
                         binding.tvPolicyCountBadge.setVisibility(View.VISIBLE);
                         binding.containerPolicyAlerts.setVisibility(View.VISIBLE);
                         binding.tvNotificationsBody.setVisibility(View.GONE);
-                        for (CustomerModels.PolicyAlert p : alerts) {
-                            ItemPolicyAlertBinding alertBinding = ItemPolicyAlertBinding.inflate(
-                                getLayoutInflater(),
-                                binding.containerPolicyAlerts,
-                                false
-                            );
-                            alertBinding.tvPolicyTitle.setText(safe(p.title));
-                            alertBinding.tvPolicyMessage.setText(safe(p.message));
-                            if (p.publishedAt != null && !p.publishedAt.trim().isEmpty()) {
-                                alertBinding.tvPolicyDate.setText(p.publishedAt.trim());
-                                alertBinding.tvPolicyDate.setVisibility(View.VISIBLE);
-                            } else {
-                                alertBinding.tvPolicyDate.setVisibility(View.GONE);
+                        if (sqlNotifications != null) {
+                            for (CustomerModels.NotificationItem n : sqlNotifications) {
+                                ItemPolicyAlertBinding alertBinding = ItemPolicyAlertBinding.inflate(
+                                    getLayoutInflater(),
+                                    binding.containerPolicyAlerts,
+                                    false
+                                );
+                                String accTag = n.accountNumber != null && !n.accountNumber.isEmpty()
+                                    ? "[" + safe(n.accountType) + " · " + safe(n.accountNumber) + "] "
+                                    : "";
+                                alertBinding.tvPolicyTitle.setText(accTag + safe(n.title));
+                                alertBinding.tvPolicyMessage.setText(safe(n.message));
+                                if (n.createdAt != null && !n.createdAt.trim().isEmpty()) {
+                                    alertBinding.tvPolicyDate.setText(
+                                        safe(n.ownerName) + " · " + n.createdAt.trim()
+                                    );
+                                    alertBinding.tvPolicyDate.setVisibility(View.VISIBLE);
+                                } else {
+                                    alertBinding.tvPolicyDate.setVisibility(View.GONE);
+                                }
+                                binding.containerPolicyAlerts.addView(alertBinding.getRoot());
                             }
-                            binding.containerPolicyAlerts.addView(alertBinding.getRoot());
+                        }
+                        if (alerts != null) {
+                            for (CustomerModels.PolicyAlert p : alerts) {
+                                ItemPolicyAlertBinding alertBinding = ItemPolicyAlertBinding.inflate(
+                                    getLayoutInflater(),
+                                    binding.containerPolicyAlerts,
+                                    false
+                                );
+                                alertBinding.tvPolicyTitle.setText(safe(p.title));
+                                alertBinding.tvPolicyMessage.setText(safe(p.message));
+                                if (p.publishedAt != null && !p.publishedAt.trim().isEmpty()) {
+                                    alertBinding.tvPolicyDate.setText(p.publishedAt.trim());
+                                    alertBinding.tvPolicyDate.setVisibility(View.VISIBLE);
+                                } else {
+                                    alertBinding.tvPolicyDate.setVisibility(View.GONE);
+                                }
+                                binding.containerPolicyAlerts.addView(alertBinding.getRoot());
+                            }
                         }
                         MotionHelper.staggerChildren(binding.containerPolicyAlerts, 60L);
                     } else {

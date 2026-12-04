@@ -78,7 +78,11 @@ public class CustomerUtilitiesFragment extends Fragment {
 
     private FragmentCustomerUtilitiesBinding binding;
     private Mode mode = Mode.ALL;
-    private String checkingAccount;
+    private final List<CustomerModels.BankAccountItem> transactableAccounts = new ArrayList<>();
+    @Nullable
+    private CustomerModels.BankAccountItem selectedPayAccount;
+    private final Map<String, CustomerModels.UtilityBillItem> billItems = new HashMap<>();
+    private Call<ApiResponse<List<CustomerModels.UtilityBillItem>>> billsCall;
 
     private BottomSheetDialog activePaymentSheet;
     private BottomSheetTransferConfirmBinding activePaymentBinding;
@@ -130,8 +134,10 @@ public class CustomerUtilitiesFragment extends Fragment {
             mode = Mode.ALL;
             renderUtilityGrid();
         });
+        binding.tvUtilitiesCheckingPill.setOnClickListener(v -> showUtilityAccountPicker(null));
         MotionHelper.staggerEntrance(binding.layoutUtilitiesHeader);
         loadCheckingAccount();
+        loadUtilityBills();
         renderUtilityGrid();
         return binding.getRoot();
     }
@@ -144,6 +150,10 @@ public class CustomerUtilitiesFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (billsCall != null && !billsCall.isCanceled()) {
+            billsCall.cancel();
+        }
+        billsCall = null;
         dismissActivePayment();
         super.onDestroyView();
         binding = null;
@@ -173,18 +183,99 @@ public class CustomerUtilitiesFragment extends Fragment {
             public void onResponse(@NonNull Call<ApiResponse<List<CustomerModels.BankAccountItem>>> c,
                                    @NonNull Response<ApiResponse<List<CustomerModels.BankAccountItem>>> response) {
                 if (!isAdded() || binding == null || !response.isSuccessful() || response.body() == null || response.body().data == null) return;
+                String prevAcc = selectedPayAccount != null ? selectedPayAccount.accountNumber : null;
+                transactableAccounts.clear();
+                CustomerModels.BankAccountItem matched = null;
+                CustomerModels.BankAccountItem fallbackChecking = null;
                 for (CustomerModels.BankAccountItem account : response.body().data) {
-                    if ("CHECKING".equalsIgnoreCase(account.accountType)) {
-                        checkingAccount = account.accountNumber;
-                        binding.tvUtilitiesCheckingPill.setText("TK Thanh toán: " + checkingAccount);
-                        break;
+                    if (("CHECKING".equalsIgnoreCase(account.accountType) || "SAVINGS".equalsIgnoreCase(account.accountType))
+                        && "ACTIVE".equalsIgnoreCase(account.status)) {
+                        transactableAccounts.add(account);
+                        if (prevAcc != null && prevAcc.equals(account.accountNumber)) {
+                            matched = account;
+                        }
+                        if (fallbackChecking == null && "CHECKING".equalsIgnoreCase(account.accountType)) {
+                            fallbackChecking = account;
+                        }
                     }
                 }
+                selectedPayAccount = matched != null
+                    ? matched
+                    : (fallbackChecking != null
+                        ? fallbackChecking
+                        : (transactableAccounts.isEmpty() ? null : transactableAccounts.get(0)));
+                updateUtilityAccountPill();
             }
 
             @Override
             public void onFailure(@NonNull Call<ApiResponse<List<CustomerModels.BankAccountItem>>> c, @NonNull Throwable t) { }
         });
+    }
+
+    private void updateUtilityAccountPill() {
+        if (binding == null) return;
+        if (selectedPayAccount == null) {
+            binding.tvUtilitiesCheckingPill.setText("Chưa có tài khoản thanh toán khả dụng");
+            return;
+        }
+        String typeLabel = "SAVINGS".equalsIgnoreCase(selectedPayAccount.accountType) ? "TK Tiết kiệm" : "TK Thanh toán";
+        String switchHint = transactableAccounts.size() > 1 ? " · Đổi TK" : "";
+        binding.tvUtilitiesCheckingPill.setText(
+            typeLabel + ": " + selectedPayAccount.accountNumber + " (" +
+                CurrencyUtils.formatVnd(selectedPayAccount.availableBalance) + ")" + switchHint
+        );
+    }
+
+    private void showUtilityAccountPicker(@Nullable Runnable onPicked) {
+        if (!isAdded() || getContext() == null) return;
+        if (transactableAccounts.isEmpty()) {
+            Toast.makeText(requireContext(), "Chưa tải được tài khoản nguồn. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] labels = new String[transactableAccounts.size()];
+        for (int i = 0; i < transactableAccounts.size(); i++) {
+            CustomerModels.BankAccountItem acc = transactableAccounts.get(i);
+            String typeLabel = "SAVINGS".equalsIgnoreCase(acc.accountType) ? "TK Tiết kiệm" : "TK Thanh toán";
+            labels[i] = typeLabel + " · " + acc.accountNumber + " (" + CurrencyUtils.formatVnd(acc.availableBalance) + ")";
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Chọn tài khoản nguồn thanh toán")
+            .setItems(labels, (d, which) -> {
+                selectedPayAccount = transactableAccounts.get(which);
+                updateUtilityAccountPill();
+                if (onPicked != null) onPicked.run();
+            })
+            .show();
+    }
+
+    private void loadUtilityBills() {
+        if (!isAdded() || getContext() == null) return;
+        if (billsCall != null && !billsCall.isCanceled()) {
+            billsCall.cancel();
+        }
+        billsCall = ApiClient.customerApi(requireContext()).getUtilityBills();
+        billsCall.enqueue(new Callback<ApiResponse<List<CustomerModels.UtilityBillItem>>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<List<CustomerModels.UtilityBillItem>>> c,
+                                   @NonNull Response<ApiResponse<List<CustomerModels.UtilityBillItem>>> response) {
+                if (c.isCanceled() || !isAdded() || binding == null || !response.isSuccessful()
+                    || response.body() == null || response.body().data == null) return;
+                billItems.clear();
+                for (CustomerModels.UtilityBillItem item : response.body().data) {
+                    if (item != null && item.serviceType != null) {
+                        billItems.put(item.serviceType, item);
+                    }
+                }
+                renderUtilityGrid();
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<List<CustomerModels.UtilityBillItem>>> c, @NonNull Throwable t) { }
+        });
+    }
+
+    private static boolean isBillServiceType(String type) {
+        return "ELECTRIC".equals(type) || "WATER".equals(type) || "ECOMMERCE".equals(type);
     }
 
     private void renderUtilityGrid() {
@@ -198,8 +289,23 @@ public class CustomerUtilitiesFragment extends Fragment {
             String type = service[0];
             if (mode == Mode.TOPUP && !"TOPUP".equals(type)) continue;
             if (mode == Mode.BILL_PAYMENT && !"ELECTRIC".equals(type) && !"WATER".equals(type)) continue;
-            String label = service[1], supplier = service[2];
+            String label = service[1];
+            String supplier = service[2];
             long amount = Long.parseLong(service[3]);
+            String billCode = null;
+            if (isBillServiceType(type) && billItems.containsKey(type)) {
+                CustomerModels.UtilityBillItem bill = billItems.get(type);
+                if (bill != null) {
+                    amount = Math.max(0L, bill.amount);
+                    if (bill.supplier != null && !bill.supplier.trim().isEmpty()) {
+                        supplier = bill.supplier;
+                    }
+                    billCode = bill.billCode;
+                }
+            }
+            final long tileAmount = amount;
+            final String tileSupplier = supplier;
+            final String tileBillCode = billCode;
             ItemUtilityTileBinding tile = ItemUtilityTileBinding.inflate(getLayoutInflater(), binding.gridUtilities, false);
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = 0;
@@ -216,14 +322,19 @@ public class CustomerUtilitiesFragment extends Fragment {
             tile.imgUtilIcon.setImageResource(resolveServiceIcon(type));
             applyTileAccent(tile, type, featured);
             tile.tvUtilTitle.setText(label);
-            tile.tvUtilSupplier.setText(supplier);
-            tile.tvUtilPrice.setText(CurrencyUtils.formatVnd(amount));
+            tile.tvUtilSupplier.setText(tileSupplier);
+            tile.tvUtilPrice.setText(CurrencyUtils.formatVnd(tileAmount));
+            tile.getRoot().setAlpha(isBillServiceType(type) && tileAmount <= 0 ? 0.72f : 1f);
             MotionHelper.applyTactilePress(tile.getRoot());
             tile.getRoot().setOnClickListener(v -> {
-                if ("ELECTRIC".equals(type) || "WATER".equals(type) || "ECOMMERCE".equals(type)) {
-                    openUtilityPaySheet(type, label, supplier, amount);
+                if (isBillServiceType(type)) {
+                    if (tileAmount <= 0) {
+                        Toast.makeText(requireContext(), "Hóa đơn " + label + " đã được thanh toán (0 VNĐ)", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    openUtilityPaySheet(type, label, tileSupplier, tileAmount, tileBillCode, null);
                 } else {
-                    openBookingForm(type, label, supplier, amount);
+                    openBookingForm(type, label, tileSupplier, tileAmount);
                 }
             });
             binding.gridUtilities.addView(tile.getRoot());
@@ -694,10 +805,37 @@ public class CustomerUtilitiesFragment extends Fragment {
 
     private void openUtilityPaySheet(String serviceType, String label, String supplier, long amount, @Nullable String billCode, @Nullable Map<String, Object> bookingData) {
         if (!isAdded() || getContext() == null) return;
-        if (checkingAccount == null) {
-            Toast.makeText(requireContext(), "Chưa tải được tài khoản thanh toán. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+        if (selectedPayAccount == null) {
+            Toast.makeText(requireContext(), "Chưa tải được tài khoản nguồn. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
             return;
         }
+        if (transactableAccounts.size() > 1) {
+            showUtilityAccountPicker(() -> launchUtilityPaySheetWithAccount(selectedPayAccount, serviceType, label, supplier, amount, billCode, bookingData));
+        } else {
+            launchUtilityPaySheetWithAccount(selectedPayAccount, serviceType, label, supplier, amount, billCode, bookingData);
+        }
+    }
+
+    private void launchUtilityPaySheetWithAccount(CustomerModels.BankAccountItem payAccount, String serviceType, String label, String supplier, long amount, @Nullable String billCode, @Nullable Map<String, Object> bookingData) {
+        if (!isAdded() || getContext() == null || payAccount == null) return;
+        if (payAccount.availableBalance < amount) {
+            String typeLabel = "SAVINGS".equalsIgnoreCase(payAccount.accountType) ? "TK Tiết kiệm" : "TK Thanh toán";
+            com.google.android.material.dialog.MaterialAlertDialogBuilder builder = new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Số dư không đủ")
+                .setMessage(typeLabel + " (" + payAccount.accountNumber + ") chỉ còn " +
+                    CurrencyUtils.formatVnd(payAccount.availableBalance) + ", không đủ để thanh toán " +
+                    CurrencyUtils.formatVnd(amount) + ".")
+                .setPositiveButton("Đóng", null);
+            if (transactableAccounts.size() > 1) {
+                builder.setNeutralButton("Chọn tài khoản khác", (d, w) ->
+                    showUtilityAccountPicker(() -> launchUtilityPaySheetWithAccount(selectedPayAccount, serviceType, label, supplier, amount, billCode, bookingData))
+                );
+            }
+            builder.show();
+            return;
+        }
+        final String sourceAccountNumber = payAccount.accountNumber;
+        final String sourceTypeLabel = "SAVINGS".equalsIgnoreCase(payAccount.accountType) ? "Tài khoản tiết kiệm" : "Tài khoản thanh toán";
         dismissActivePayment();
 
         final BottomSheetDialog sheet = new BottomSheetDialog(new ContextThemeWrapper(requireContext(), R.style.Theme_PHLBanking));
@@ -706,7 +844,7 @@ public class CustomerUtilitiesFragment extends Fragment {
         final String idem = UUID.randomUUID().toString();
         final Map<String, Object> txIntent = new HashMap<>();
         txIntent.put("operation", "UTILITY");
-        txIntent.put("fromAccountNumber", checkingAccount);
+        txIntent.put("fromAccountNumber", sourceAccountNumber);
         txIntent.put("serviceType", serviceType);
         txIntent.put("supplier", supplier);
         txIntent.put("amount", amount);
@@ -720,7 +858,7 @@ public class CustomerUtilitiesFragment extends Fragment {
         activeIdempotencyKey = idem;
         activeEkycToken = null;
 
-        sb.tvConfirmSummary.setText("Dịch vụ: " + label + "\nNhà cung cấp: " + supplier + "\nTài khoản thanh toán: " + checkingAccount + "\nSố tiền: " + CurrencyUtils.formatVnd(amount));
+        sb.tvConfirmSummary.setText("Dịch vụ: " + label + "\nNhà cung cấp: " + supplier + "\n" + sourceTypeLabel + ": " + sourceAccountNumber + " (Khả dụng: " + CurrencyUtils.formatVnd(payAccount.availableBalance) + ")\nSố tiền: " + CurrencyUtils.formatVnd(amount));
         sb.boxEkycStep.setVisibility(amount > EKYC_THRESHOLD_VND ? View.VISIBLE : View.GONE);
         sb.btnSendOtp.setEnabled(amount <= EKYC_THRESHOLD_VND);
         sb.btnExecuteTransaction.setEnabled(false);
@@ -835,6 +973,24 @@ public class CustomerUtilitiesFragment extends Fragment {
                     if (r.isSuccessful() && r.body() != null && r.body().data != null) {
                         CustomerModels.TransactionRecord tx = r.body().data.transaction;
                         sheet.dismiss();
+                        if (isBillServiceType(serviceType)) {
+                            CustomerModels.UtilityBillItem current = billItems.get(serviceType);
+                            long currentAmount = current != null ? current.amount : amount;
+                            long nextAmount = Math.max(0L, currentAmount - amount);
+                            if (current == null) {
+                                current = new CustomerModels.UtilityBillItem();
+                                current.serviceType = serviceType;
+                                current.label = label;
+                                current.supplier = supplier;
+                                current.billCode = billCode;
+                            }
+                            current.amount = nextAmount;
+                            current.status = nextAmount == 0L ? "PAID" : "PENDING";
+                            billItems.put(serviceType, current);
+                            renderUtilityGrid();
+                            loadUtilityBills();
+                        }
+                        loadCheckingAccount();
                         if (tx != null) {
                             ReceiptDialogHelper.showReceipt(requireContext(), tx.traceId, tx.type, tx.amount, tx.fee, tx.toAccName, tx.content, tx.createdAt);
                         }

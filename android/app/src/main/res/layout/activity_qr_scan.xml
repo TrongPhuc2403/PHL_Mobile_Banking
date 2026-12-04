@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/phl_navy">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbarQrScan"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/phl_navy"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:navigationIcon="@drawable/ic_arrow_back"
+        app:navigationIconTint="@color/phl_white"
+        app:title="Quét mã QR chuyển tiền"
+        app:titleTextColor="@color/phl_white" />
+
+    <androidx.camera.view.PreviewView
+        android:id="@+id/previewViewQr"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@id/layoutQrFooter"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/toolbarQrScan" />
+
+    <View
+        android:id="@+id/viewQrReticle"
+        android:layout_width="240dp"
+        android:layout_height="240dp"
+        android:background="@drawable/bg_ekyc_reticle"
+        app:layout_constraintBottom_toBottomOf="@id/previewViewQr"
+        app:layout_constraintEnd_toEndOf="@id/previewViewQr"
+        app:layout_constraintStart_toStartOf="@id/previewViewQr"
+        app:layout_constraintTop_toTopOf="@id/previewViewQr" />
+
+    <LinearLayout
+        android:id="@+id/layoutQrFooter"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/phl_navy"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="@dimen/space_base"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/tvQrStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Đưa mã QR tài khoản vào khung hình để quét tự động"
+            android:textColor="@color/phl_white"
+            android:textSize="@dimen/text_body_sm" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_sm"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggleCamera"
+                style="@style/Widget.PHL.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_sm"
+                android:text="Cam sau"
+                android:textColor="@color/phl_white"
+                app:strokeColor="@color/phl_white" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnManualQrInput"
+                style="@style/Widget.PHL.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Nhập / dán mã QR"
+                android:textColor="@color/phl_gold_light"
+                app:strokeColor="@color/phl_gold_light" />
+        </LinearLayout>
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

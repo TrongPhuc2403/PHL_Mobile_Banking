@@ -1,6 +1,7 @@
 import { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
+import { listCustomerNotifications, markNotificationRead } from './notificationService';
 
 interface BranchRow extends RowDataPacket {
   id: number;
@@ -52,11 +53,17 @@ export async function getCustomerNotifications(customerId: number) {
   ];
 
   const policyAlerts = dbPolicyAlerts.length > 0 ? dbPolicyAlerts : hardcodedPolicyAlerts;
+  const notifications = await listCustomerNotifications(customerId, 50);
 
   return {
     balanceAlerts: fluctuations,
     policyAlerts,
+    notifications,
   };
+}
+
+export async function markCustomerNotificationRead(customerId: number, notificationId: number) {
+  return markNotificationRead(customerId, notificationId);
 }
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -250,7 +257,7 @@ export async function askAiAssistant(message: string) {
   }
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.integrations.geminiApiKey}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${env.integrations.geminiApiKey}`;
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -286,9 +293,12 @@ export async function askAiAssistant(message: string) {
           source: 'GEMINI_API',
         };
       }
+    } else {
+      const errText = await response.text();
+      console.error(`[Gemini API Error] HTTP ${response.status} ${response.statusText}:`, errText);
     }
-  } catch {
-    // Fallback an toàn nếu mạng hoặc API key không khả dụng
+  } catch (err) {
+    console.error('[Gemini API Exception]', err);
   }
 
   return {

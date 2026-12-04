@@ -7,8 +7,10 @@ import android.text.TextWatcher;
 import android.transition.AutoTransition;
 import android.transition.TransitionManager;
 import android.view.ContextThemeWrapper;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -19,6 +21,7 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.gson.Gson;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,17 +44,83 @@ public class TransferActivity extends AppCompatActivity {
     public static final String EXTRA_MODE = "extra_mode";
     public static final String EXTRA_SOURCE_ACC = "extra_source_acc";
     public static final String EXTRA_AVAILABLE_BAL = "extra_available_bal";
+    public static final String EXTRA_DEST_ACC = "extra_dest_acc";
+    public static final String EXTRA_CONTENT = "extra_content";
 
     private static final long EKYC_THRESHOLD_VND = 10_000_000L;
 
     private ActivityTransferBinding binding;
     private String sourceAccount = "";
+    private String sourceAccountType = "CHECKING";
+    private long sourceAvailableBalance = 0L;
+    private final List<CustomerModels.BankAccountItem> transactableAccounts = new ArrayList<>();
     private String currentMode = "INTERNAL";
     private String verifiedEkycToken = null;
     private BottomSheetTransferConfirmBinding activeSheetBinding = null;
     private Map<String, Object> activeIntent;
     private long verifiedUntil;
     private boolean otpRequested;
+    private Call<ApiResponse<Map<String, Object>>> lookupAccountCall;
+    private String lookedUpAccountNumber = null;
+    private String lookedUpOwnerName = null;
+
+    private final ActivityResultLauncher<Intent> qrScanLauncher = registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),
+        result -> {
+            if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                Intent data = result.getData();
+                String accNo = data.getStringExtra(QrScanActivity.EXTRA_ACCOUNT_NUMBER);
+                String bankCode = data.getStringExtra(QrScanActivity.EXTRA_BANK_CODE);
+                String ownerName = data.getStringExtra(QrScanActivity.EXTRA_OWNER_NAME);
+                long qrAmount = data.getLongExtra(QrScanActivity.EXTRA_AMOUNT, 0L);
+                String qrContent = data.getStringExtra(QrScanActivity.EXTRA_CONTENT);
+
+                if (bankCode != null && !bankCode.isEmpty() && !"PHL".equalsIgnoreCase(bankCode)) {
+                    binding.chipInterbank.setChecked(true);
+                    applyMode("INTERBANK", true);
+                    binding.edtBankCode.setText(bankCode.toUpperCase());
+                } else {
+                    binding.chipInternal.setChecked(true);
+                    applyMode("INTERNAL", true);
+                }
+                if (accNo != null && !accNo.isEmpty()) {
+                    binding.edtDestAccount.setText(accNo);
+                    if (accNo.equals(sourceAccount)) {
+                        Toast.makeText(
+                            this,
+                            "Mã QR trùng với tài khoản nguồn đang chọn. Vui lòng đổi tài khoản nguồn hoặc quét QR tài khoản khác.",
+                            Toast.LENGTH_LONG
+                        ).show();
+                    }
+                }
+                if (ownerName != null && !ownerName.isEmpty()) {
+                    binding.edtDestName.setText(ownerName);
+                    if ("INTERNAL".equals(currentMode)) {
+                        binding.tvDestAccountOwner.setText("Chủ tài khoản (QR): " + ownerName.toUpperCase());
+                        binding.tvDestAccountOwner.setTextColor(
+                            ContextCompat.getColor(this, R.color.phl_emerald_dark)
+                        );
+                        binding.tvDestAccountOwner.setVisibility(View.VISIBLE);
+                    }
+                }
+                if (qrAmount > 0L) {
+                    binding.edtAmount.setText(String.valueOf(qrAmount));
+                }
+                if (qrContent != null && !qrContent.isEmpty()) {
+                    binding.edtContent.setText(qrContent);
+                }
+                if ("INTERNAL".equals(currentMode) && accNo != null && accNo.length() >= 6) {
+                    lookupDestAccountOwner();
+                }
+                Toast.makeText(
+                    this,
+                    "Đã quét QR tài khoản: " + (accNo == null ? "" : accNo) +
+                        (ownerName != null && !ownerName.isEmpty() ? " (" + ownerName + ")" : ""),
+                    Toast.LENGTH_LONG
+                ).show();
+            }
+        }
+    );
 
     private final ActivityResultLauncher<Intent> ekycLauncher = registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(),
@@ -105,15 +174,29 @@ public class TransferActivity extends AppCompatActivity {
         binding.toolbarTransfer.setNavigationOnClickListener(v -> finish());
 
         sourceAccount = getIntent().getStringExtra(EXTRA_SOURCE_ACC);
+        sourceAvailableBalance = getIntent().getLongExtra(EXTRA_AVAILABLE_BAL, 0);
         if (sourceAccount == null || sourceAccount.isEmpty()) {
             sourceAccount = "";
             binding.btnContinueTransfer.setEnabled(false);
-            loadSourceAccount();
+        } else {
+            updateSourceAccountDisplay();
         }
-        long bal = getIntent().getLongExtra(EXTRA_AVAILABLE_BAL, 0);
-        binding.tvSourceAccountInfo.setText(
-            "TK nguồn: " + sourceAccount + " · Khả dụng: " + CurrencyUtils.formatVnd(bal)
-        );
+        loadSourceAccount();
+        binding.cardSourceAccount.setOnClickListener(v -> showSourceAccountPicker());
+
+        String initialDestAcc = getIntent().getStringExtra(EXTRA_DEST_ACC);
+        if (initialDestAcc != null && !initialDestAcc.trim().isEmpty()) {
+            binding.edtDestAccount.setText(initialDestAcc.trim());
+        }
+        String initialContent = getIntent().getStringExtra(EXTRA_CONTENT);
+        if (initialContent != null && !initialContent.trim().isEmpty()) {
+            binding.edtContent.setText(initialContent.trim());
+        }
+
+        binding.tilDestAccount.setEndIconMode(com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM);
+        binding.tilDestAccount.setEndIconDrawable(R.drawable.ic_m2_chevron_down);
+        binding.tilDestAccount.setEndIconContentDescription("Chọn tài khoản của tôi");
+        binding.tilDestAccount.setEndIconOnClickListener(v -> showDestAccountPicker());
 
         String initialMode = getIntent().getStringExtra(EXTRA_MODE);
         if ("DEPOSIT".equalsIgnoreCase(initialMode)) {
@@ -141,6 +224,7 @@ public class TransferActivity extends AppCompatActivity {
 
         setupQuickAmountPresets();
         setupAmountWatcher();
+        setupDestAccountLookup();
 
         MotionHelper.staggerEntrance(binding.cardSourceAccount, binding.cardTransferForm);
         MotionHelper.applyTactilePress(
@@ -153,12 +237,192 @@ public class TransferActivity extends AppCompatActivity {
         );
 
         binding.btnContinueTransfer.setOnClickListener(v -> openConfirmBottomSheet());
+        binding.btnScanQrTransfer.setOnClickListener(v -> {
+            qrScanLauncher.launch(new Intent(this, QrScanActivity.class));
+            MotionHelper.applyActivityTransition(this);
+        });
     }
 
     @Override
     public void finish() {
         super.finish();
         MotionHelper.applyActivityTransition(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (lookupAccountCall != null && !lookupAccountCall.isCanceled()) {
+            lookupAccountCall.cancel();
+        }
+        lookupAccountCall = null;
+        super.onDestroy();
+    }
+
+    private void setupDestAccountLookup() {
+        binding.edtDestAccount.addTextChangedListener(
+            new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    binding.tilDestAccount.setError(null);
+                    clearDestAccountLookup();
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {}
+            }
+        );
+
+        binding.edtDestAccount.setOnEditorActionListener((v, actionId, event) -> {
+            boolean isSubmitAction =
+                actionId == EditorInfo.IME_ACTION_SEARCH ||
+                actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_NEXT ||
+                actionId == EditorInfo.IME_NULL ||
+                (event != null &&
+                    event.getKeyCode() == KeyEvent.KEYCODE_ENTER &&
+                    event.getAction() == KeyEvent.ACTION_DOWN);
+            if (isSubmitAction && "INTERNAL".equals(currentMode)) {
+                lookupDestAccountOwner();
+                return actionId != EditorInfo.IME_ACTION_NEXT;
+            }
+            return false;
+        });
+
+        binding.edtDestAccount.setOnKeyListener((v, keyCode, event) -> {
+            if (
+                keyCode == KeyEvent.KEYCODE_ENTER &&
+                event.getAction() == KeyEvent.ACTION_UP &&
+                "INTERNAL".equals(currentMode)
+            ) {
+                if (lookupAccountCall == null || lookupAccountCall.isCanceled()) {
+                    String current = binding.edtDestAccount.getText() == null
+                        ? ""
+                        : binding.edtDestAccount.getText().toString().trim();
+                    if (!current.equals(lookedUpAccountNumber)) {
+                        lookupDestAccountOwner();
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void clearDestAccountLookup() {
+        if (lookupAccountCall != null && !lookupAccountCall.isCanceled()) {
+            lookupAccountCall.cancel();
+        }
+        lookupAccountCall = null;
+        lookedUpAccountNumber = null;
+        lookedUpOwnerName = null;
+        if (binding != null) {
+            binding.tvDestAccountOwner.setVisibility(View.GONE);
+            binding.tvDestAccountOwner.setText("");
+        }
+    }
+
+    private void lookupDestAccountOwner() {
+        String destAcc = binding.edtDestAccount.getText() == null
+            ? ""
+            : binding.edtDestAccount.getText().toString().trim();
+        if (destAcc.isEmpty()) {
+            clearDestAccountLookup();
+            binding.tilDestAccount.setError("Vui lòng nhập số tài khoản nhận");
+            return;
+        }
+
+        if (lookupAccountCall != null && !lookupAccountCall.isCanceled()) {
+            lookupAccountCall.cancel();
+        }
+        lookedUpAccountNumber = null;
+        lookedUpOwnerName = null;
+
+        binding.tvDestAccountOwner.setBackgroundResource(R.drawable.bg_pill_navy);
+        binding.tvDestAccountOwner.setTextColor(ContextCompat.getColor(this, R.color.phl_navy));
+        binding.tvDestAccountOwner.setText("Đang kiểm tra số tài khoản...");
+        binding.tvDestAccountOwner.setVisibility(View.VISIBLE);
+
+        lookupAccountCall = ApiClient.customerApi(this).lookupAccount(destAcc);
+        lookupAccountCall.enqueue(
+            new Callback<ApiResponse<Map<String, Object>>>() {
+                @Override
+                public void onResponse(
+                    @NonNull Call<ApiResponse<Map<String, Object>>> c,
+                    @NonNull Response<ApiResponse<Map<String, Object>>> r
+                ) {
+                    if (c.isCanceled() || isFinishing() || isDestroyed() || binding == null) return;
+                    String current = binding.edtDestAccount.getText() == null
+                        ? ""
+                        : binding.edtDestAccount.getText().toString().trim();
+                    if (!destAcc.equals(current) || !"INTERNAL".equals(currentMode)) return;
+
+                    if (r.isSuccessful() && r.body() != null && r.body().data != null) {
+                        Object ownerObj = r.body().data.get("ownerName");
+                        String ownerName = ownerObj == null ? "" : String.valueOf(ownerObj).trim();
+                        String status = r.body().data.get("status") == null
+                            ? ""
+                            : String.valueOf(r.body().data.get("status"));
+                        lookedUpAccountNumber = destAcc;
+                        lookedUpOwnerName = ownerName;
+                        binding.tilDestAccount.setError(null);
+                        if (!"ACTIVE".equalsIgnoreCase(status)) {
+                            binding.tvDestAccountOwner.setBackgroundResource(R.drawable.bg_pill_danger);
+                            binding.tvDestAccountOwner.setTextColor(
+                                ContextCompat.getColor(TransferActivity.this, R.color.phl_danger)
+                            );
+                            binding.tvDestAccountOwner.setText(
+                                "Chủ tài khoản: " + ownerName + " (Tài khoản đang khóa)"
+                            );
+                        } else {
+                            binding.tvDestAccountOwner.setBackgroundResource(R.drawable.bg_pill_emerald);
+                            binding.tvDestAccountOwner.setTextColor(
+                                ContextCompat.getColor(
+                                    TransferActivity.this,
+                                    R.color.phl_emerald_dark
+                                )
+                            );
+                            binding.tvDestAccountOwner.setText("✓ Chủ tài khoản: " + ownerName);
+                        }
+                        binding.tvDestAccountOwner.setVisibility(View.VISIBLE);
+                    } else {
+                        lookedUpAccountNumber = null;
+                        lookedUpOwnerName = null;
+                        binding.tvDestAccountOwner.setBackgroundResource(R.drawable.bg_pill_danger);
+                        binding.tvDestAccountOwner.setTextColor(
+                            ContextCompat.getColor(TransferActivity.this, R.color.phl_danger)
+                        );
+                        binding.tvDestAccountOwner.setText(
+                            ApiErrors.message(
+                                r,
+                                "Không tìm thấy số tài khoản này trong hệ thống PHL Bank"
+                            )
+                        );
+                        binding.tvDestAccountOwner.setVisibility(View.VISIBLE);
+                    }
+                }
+
+                @Override
+                public void onFailure(
+                    @NonNull Call<ApiResponse<Map<String, Object>>> c,
+                    @NonNull Throwable t
+                ) {
+                    if (c.isCanceled() || isFinishing() || isDestroyed() || binding == null) return;
+                    lookedUpAccountNumber = null;
+                    lookedUpOwnerName = null;
+                    binding.tvDestAccountOwner.setBackgroundResource(R.drawable.bg_pill_danger);
+                    binding.tvDestAccountOwner.setTextColor(
+                        ContextCompat.getColor(TransferActivity.this, R.color.phl_danger)
+                    );
+                    binding.tvDestAccountOwner.setText(
+                        "Không thể kiểm tra số tài khoản. Vui lòng thử lại."
+                    );
+                    binding.tvDestAccountOwner.setVisibility(View.VISIBLE);
+                }
+            }
+        );
     }
 
     private void setupQuickAmountPresets() {
@@ -193,12 +457,24 @@ public class TransferActivity extends AppCompatActivity {
                     try {
                         long parsed = Long.parseLong(raw);
                         if (parsed > 0) {
+                            long fee = "INTERBANK".equals(currentMode) && parsed < 500_000L ? 3_300L : 0L;
+                            long required = parsed + fee;
+                            boolean insufficient = !"DEPOSIT".equals(currentMode) && sourceAvailableBalance < required;
+                            String statusLine = insufficient
+                                ? "\nCảnh báo: Số dư khả dụng không đủ (" + CurrencyUtils.formatVnd(sourceAvailableBalance) + ")"
+                                : (parsed > EKYC_THRESHOLD_VND
+                                    ? "\nBắt buộc: Khuôn mặt eKYC → OTP → Thực hiện"
+                                    : "\nYêu cầu OTP trước khi ghi nhận giao dịch");
                             binding.tvAmountFormattedPreview.setText(
-                                "= " +
-                                    CurrencyUtils.formatVnd(parsed) +
-                                    (parsed > EKYC_THRESHOLD_VND
-                                        ? "\nBắt buộc: Khuôn mặt eKYC → OTP → Thực hiện"
-                                        : "\nYêu cầu OTP trước khi ghi nhận giao dịch")
+                                "= " + CurrencyUtils.formatVnd(parsed) +
+                                    (fee > 0 ? " (Phí: " + CurrencyUtils.formatVnd(fee) + ")" : "") +
+                                    statusLine
+                            );
+                            binding.tvAmountFormattedPreview.setTextColor(
+                                ContextCompat.getColor(
+                                    TransferActivity.this,
+                                    insufficient ? R.color.phl_danger : R.color.phl_emerald_dark
+                                )
                             );
                             binding.tvAmountFormattedPreview.setVisibility(View.VISIBLE);
                         } else {
@@ -230,15 +506,36 @@ public class TransferActivity extends AppCompatActivity {
                 ? View.GONE
                 : View.VISIBLE
         );
+        binding.tilDestAccount.setEndIconVisible("INTERNAL".equals(mode) && transactableAccounts.size() > 1);
+        binding.btnScanQrTransfer.setVisibility(
+            "INTERNAL".equals(mode) || "INTERBANK".equals(mode) ? View.VISIBLE : View.GONE
+        );
         binding.tilDestName.setVisibility(
             "INTERBANK".equals(mode) || "GATEWAY".equals(mode) ? View.VISIBLE : View.GONE
         );
+        if (!"INTERNAL".equals(mode)) {
+            clearDestAccountLookup();
+        }
 
         if ("GATEWAY".equals(mode)) {
             binding.edtBankCode.setText("VNPAY");
             binding.edtDestName.setText("PHL Merchant Demo");
         } else if ("INTERBANK".equals(mode)) {
             binding.edtBankCode.setText("VCB");
+        }
+
+        if (("INTERBANK".equals(mode) || "GATEWAY".equals(mode)) && "SAVINGS".equalsIgnoreCase(sourceAccountType)) {
+            for (CustomerModels.BankAccountItem account : transactableAccounts) {
+                if ("CHECKING".equalsIgnoreCase(account.accountType)) {
+                    selectSourceAccount(account);
+                    Toast.makeText(
+                        this,
+                        "Chuyển liên ngân hàng / cổng thanh toán sử dụng TK Thanh toán",
+                        Toast.LENGTH_SHORT
+                    ).show();
+                    break;
+                }
+            }
         }
     }
 
@@ -293,6 +590,19 @@ public class TransferActivity extends AppCompatActivity {
                 Toast.LENGTH_LONG
             ).show();
             return;
+        }
+        if (!"DEPOSIT".equals(currentMode)) {
+            long fee = "INTERBANK".equals(currentMode) && amount < 500_000L ? 3_300L : 0L;
+            long required = amount + fee;
+            if (sourceAvailableBalance < required) {
+                String msg = "Số dư khả dụng không đủ (" +
+                    CurrencyUtils.formatVnd(sourceAvailableBalance) +
+                    ", cần " + CurrencyUtils.formatVnd(required) + ")";
+                binding.tilAmount.setError(msg);
+                MotionHelper.shakeError(binding.tilAmount);
+                Toast.makeText(this, "Số dư tài khoản không đủ", Toast.LENGTH_LONG).show();
+                return;
+            }
         }
         if (
             ("INTERNAL".equals(currentMode) || "INTERBANK".equals(currentMode)) &&
@@ -365,6 +675,12 @@ public class TransferActivity extends AppCompatActivity {
             "\n" +
             (!destAcc.isEmpty() && binding.tilDestAccount.getVisibility() == View.VISIBLE
                 ? "Tài khoản nhận: " + destAcc + "\n"
+                : "") +
+            ("INTERNAL".equals(currentMode) &&
+                destAcc.equals(lookedUpAccountNumber) &&
+                lookedUpOwnerName != null &&
+                !lookedUpOwnerName.isEmpty()
+                ? "Chủ tài khoản nhận: " + lookedUpOwnerName + "\n"
                 : "") +
             "Số tiền: " +
             CurrencyUtils.formatVnd(amount) +
@@ -481,26 +797,43 @@ public class TransferActivity extends AppCompatActivity {
                         response.body() != null &&
                         response.body().data != null
                     ) {
+                        transactableAccounts.clear();
+                        CustomerModels.BankAccountItem matched = null;
+                        CustomerModels.BankAccountItem fallbackChecking = null;
                         for (CustomerModels.BankAccountItem account : response.body().data) {
                             if (
-                                "CHECKING".equals(account.accountType) &&
-                                "ACTIVE".equals(account.status)
+                                ("CHECKING".equalsIgnoreCase(account.accountType) ||
+                                    "SAVINGS".equalsIgnoreCase(account.accountType)) &&
+                                "ACTIVE".equalsIgnoreCase(account.status)
                             ) {
-                                sourceAccount = account.accountNumber;
-                                binding.tvSourceAccountInfo.setText(
-                                    "TK nguồn: " +
-                                        sourceAccount +
-                                        " · Khả dụng: " +
-                                        CurrencyUtils.formatVnd(account.availableBalance)
-                                );
-                                binding.btnContinueTransfer.setEnabled(true);
-                                return;
+                                transactableAccounts.add(account);
+                                if (sourceAccount.equals(account.accountNumber)) {
+                                    matched = account;
+                                }
+                                if (fallbackChecking == null && "CHECKING".equalsIgnoreCase(account.accountType)) {
+                                    fallbackChecking = account;
+                                }
                             }
                         }
+                        CustomerModels.BankAccountItem chosen = matched != null
+                            ? matched
+                            : (fallbackChecking != null
+                                ? fallbackChecking
+                                : (transactableAccounts.isEmpty() ? null : transactableAccounts.get(0)));
+                        if (chosen != null) {
+                            selectSourceAccount(chosen);
+                            binding.btnContinueTransfer.setEnabled(true);
+                            binding.tilDestAccount.setEndIconVisible(
+                                "INTERNAL".equals(currentMode) && transactableAccounts.size() > 1
+                            );
+                            return;
+                        }
                     }
-                    binding.tvSourceAccountInfo.setText(
-                        "Không tải được tài khoản nguồn. Vui lòng đăng nhập lại hoặc thử lại sau."
-                    );
+                    if (sourceAccount.isEmpty()) {
+                        binding.tvSourceAccountInfo.setText(
+                            "Không tải được tài khoản nguồn. Vui lòng đăng nhập lại hoặc thử lại sau."
+                        );
+                    }
                 }
 
                 @Override
@@ -508,12 +841,97 @@ public class TransferActivity extends AppCompatActivity {
                     @NonNull Call<ApiResponse<List<CustomerModels.BankAccountItem>>> call,
                     @NonNull Throwable error
                 ) {
-                    if (!isFinishing() && !isDestroyed()) binding.tvSourceAccountInfo.setText(
-                        "Mất kết nối khi tải tài khoản nguồn. Không thể giao dịch."
-                    );
+                    if (!isFinishing() && !isDestroyed() && sourceAccount.isEmpty()) {
+                        binding.tvSourceAccountInfo.setText(
+                            "Mất kết nối khi tải tài khoản nguồn. Không thể giao dịch."
+                        );
+                    }
                 }
             }
         );
+    }
+
+    private void selectSourceAccount(@NonNull CustomerModels.BankAccountItem account) {
+        sourceAccount = account.accountNumber == null ? "" : account.accountNumber;
+        sourceAccountType = account.accountType == null ? "CHECKING" : account.accountType;
+        sourceAvailableBalance = account.availableBalance;
+        updateSourceAccountDisplay();
+    }
+
+    private void updateSourceAccountDisplay() {
+        String typeLabel = "SAVINGS".equalsIgnoreCase(sourceAccountType)
+            ? "TK Tiết kiệm"
+            : "TK Thanh toán";
+        String switchHint = transactableAccounts.size() > 1 ? "\nChạm để đổi tài khoản nguồn" : "";
+        binding.tvSourceAccountInfo.setText(
+            typeLabel + ": " + sourceAccount + " · Khả dụng: " +
+                CurrencyUtils.formatVnd(sourceAvailableBalance) + switchHint
+        );
+    }
+
+    private void showSourceAccountPicker() {
+        if (transactableAccounts.size() <= 1) return;
+        String[] labels = new String[transactableAccounts.size()];
+        for (int i = 0; i < transactableAccounts.size(); i++) {
+            CustomerModels.BankAccountItem acc = transactableAccounts.get(i);
+            String typeLabel = "SAVINGS".equalsIgnoreCase(acc.accountType)
+                ? "TK Tiết kiệm"
+                : "TK Thanh toán";
+            labels[i] = typeLabel + " · " + acc.accountNumber + " (" +
+                CurrencyUtils.formatVnd(acc.availableBalance) + ")";
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Chọn tài khoản nguồn")
+            .setItems(labels, (dialog, which) -> {
+                CustomerModels.BankAccountItem picked = transactableAccounts.get(which);
+                if (
+                    ("INTERBANK".equals(currentMode) || "GATEWAY".equals(currentMode)) &&
+                    "SAVINGS".equalsIgnoreCase(picked.accountType)
+                ) {
+                    Toast.makeText(
+                        this,
+                        "Chuyển liên ngân hàng / cổng thanh toán chỉ hỗ trợ TK Thanh toán",
+                        Toast.LENGTH_SHORT
+                    ).show();
+                    return;
+                }
+                selectSourceAccount(picked);
+            })
+            .show();
+    }
+
+    private void showDestAccountPicker() {
+        List<CustomerModels.BankAccountItem> candidates = new ArrayList<>();
+        for (CustomerModels.BankAccountItem acc : transactableAccounts) {
+            if (!sourceAccount.equals(acc.accountNumber)) {
+                candidates.add(acc);
+            }
+        }
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "Không có tài khoản khác của bạn để chọn", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            CustomerModels.BankAccountItem acc = candidates.get(i);
+            String typeLabel = "SAVINGS".equalsIgnoreCase(acc.accountType)
+                ? "TK Tiết kiệm"
+                : "TK Thanh toán";
+            labels[i] = typeLabel + " · " + acc.accountNumber + " (" +
+                CurrencyUtils.formatVnd(acc.availableBalance) + ")";
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Chọn tài khoản nhận của tôi")
+            .setItems(labels, (dialog, which) -> {
+                CustomerModels.BankAccountItem picked = candidates.get(which);
+                binding.edtDestAccount.setText(picked.accountNumber);
+                if ("SAVINGS".equalsIgnoreCase(picked.accountType)) {
+                    binding.edtContent.setText("Nap tien tu TK chinh vao TK tiet kiem");
+                } else if ("SAVINGS".equalsIgnoreCase(sourceAccountType)) {
+                    binding.edtContent.setText("Rut tien tu TK tiet kiem ve TK chinh");
+                }
+            })
+            .show();
     }
 
     private void requestTransactionOtp(BottomSheetTransferConfirmBinding sheetBinding) {
@@ -665,6 +1083,7 @@ public class TransferActivity extends AppCompatActivity {
                         if (sheet.isShowing()) {
                             sheet.dismiss();
                         }
+                        loadSourceAccount();
                         CustomerModels.TransactionRecord tx = response.body().data.transaction;
                         if (tx != null) {
                             ReceiptDialogHelper.showReceipt(

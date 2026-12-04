@@ -214,6 +214,17 @@ export async function adjustInterestRate(params: {
       params.targetId,
     ]);
 
+    if (params.targetType === 'MORTGAGE' && Number(current.interestRate) > 0) {
+      const rateRatio = params.newInterestRate / Number(current.interestRate);
+      await conn.query(
+        `UPDATE RepaymentSchedule
+         SET interestAmount = ROUND(interestAmount * ?),
+             totalAmount = principalAmount + ROUND(interestAmount * ?)
+         WHERE loanId = ? AND status IN ('PENDING', 'OVERDUE')`,
+        [rateRatio, rateRatio, params.targetId],
+      );
+    }
+
     const [accRows] = await conn.query<RowDataPacket[]>(
       `SELECT ba.customerId FROM ${tableName === 'SavingsAccount' ? 'SavingsAccount sa JOIN BankAccount ba ON ba.id = sa.bankAccountId' : 'MortgageLoan ml JOIN BankAccount ba ON ba.id = ml.bankAccountId'} WHERE ${tableName === 'SavingsAccount' ? 'sa' : 'ml'}.id = ? LIMIT 1`,
       [params.targetId],

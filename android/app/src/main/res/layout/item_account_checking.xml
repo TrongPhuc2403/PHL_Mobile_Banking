@@ -156,6 +156,17 @@
                         android:paddingStart="@dimen/space_xxs"
                         android:paddingEnd="@dimen/space_xxs"
                         android:text="Rút tiền" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckingQr"
+                        style="@style/Widget.PHL.Button.Text.Light"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:minWidth="56dp"
+                        android:paddingStart="@dimen/space_xs"
+                        android:paddingEnd="@dimen/space_xs"
+                        android:text="Mã QR" />
                 </LinearLayout>
 
                 <TextView

@@ -80,10 +80,16 @@ public interface CustomerApiService {
     @POST("api/transactions/withdraw")
     Call<ApiResponse<CustomerModels.TransactionResult>> withdraw(@Body Map<String, Object> body);
 
+    @POST("api/transactions/mortgage-pay")
+    Call<ApiResponse<CustomerModels.TransactionResult>> payMortgage(@Body Map<String, Object> body);
+
     @GET("api/utilities/catalog/{serviceType}")
     Call<ApiResponse<Map<String, Object>>> getUtilityCatalog(
         @Path("serviceType") String serviceType
     );
+
+    @GET("api/utilities/bills")
+    Call<ApiResponse<List<CustomerModels.UtilityBillItem>>> getUtilityBills();
 
     @POST("api/utilities/pay")
     Call<ApiResponse<CustomerModels.TransactionResult>> payUtility(@Body Map<String, Object> body);

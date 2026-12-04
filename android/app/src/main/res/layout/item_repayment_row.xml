@@ -75,5 +75,18 @@
             android:paddingTop="@dimen/space_xxs"
             android:paddingEnd="@dimen/space_sm"
             android:paddingBottom="@dimen/space_xxs" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnPayInstallment"
+            style="@style/Widget.PHL.Button.Outlined"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:minHeight="36dp"
+            android:paddingStart="@dimen/space_sm"
+            android:paddingEnd="@dimen/space_sm"
+            android:text="Thanh toán"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

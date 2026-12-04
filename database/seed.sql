@@ -86,6 +86,15 @@ INSERT INTO `BalanceFluctuation` (`id`, `transactionId`, `bankAccountId`, `chang
 (5, 4, 1, -685000, 43500000, 42815000, 'DEBIT', '2026-11-23 08:20:00'),
 (6, 5, 1, -459000, 42815000, 42356000, 'DEBIT', '2026-11-24 19:45:00');
 
--- 8. Sample Audit Log
+-- 8. Utility Bills (Hóa đơn tiện ích chờ thanh toán cho khách hàng)
+INSERT INTO `UtilityOrder` (`id`, `customerId`, `serviceType`, `billCode`, `supplier`, `amount`, `holdExpiresAt`, `orderStatus`, `ticketData`) VALUES
+(1, 1, 'ELECTRIC', 'PE0700123456', 'EVN HCMC', 685000, NULL, 'PENDING', JSON_OBJECT('period', '11/2026', 'customerName', 'NGUYEN TRONG PHUC')),
+(2, 1, 'WATER', 'WA0700987654', 'SAWACO', 142000, NULL, 'PENDING', JSON_OBJECT('period', '11/2026', 'customerName', 'NGUYEN TRONG PHUC')),
+(3, 1, 'ECOMMERCE', 'ECO-20261123-8899', 'ShopeePay', 459000, NULL, 'PENDING', JSON_OBJECT('period', '11/2026', 'customerName', 'NGUYEN TRONG PHUC')),
+(4, 2, 'ELECTRIC', 'PE0700654321', 'EVN HCMC', 685000, NULL, 'PENDING', JSON_OBJECT('period', '11/2026', 'customerName', 'LE KHAI HOAN')),
+(5, 2, 'WATER', 'WA0700456789', 'SAWACO', 142000, NULL, 'PENDING', JSON_OBJECT('period', '11/2026', 'customerName', 'LE KHAI HOAN')),
+(6, 2, 'ECOMMERCE', 'ECO-20261124-9900', 'ShopeePay', 459000, NULL, 'PENDING', JSON_OBJECT('period', '11/2026', 'customerName', 'LE KHAI HOAN'));
+
+-- 9. Sample Audit Log
 INSERT INTO `AuditLog` (`id`, `actorId`, `actorRole`, `action`, `entityName`, `entityId`, `oldValue`, `newValue`, `timestamp`) VALUES
 (1, 3, 'OFFICER', 'CREATE_CUSTOMER_ACCOUNT', 'BankAccount', 1, NULL, JSON_OBJECT('accountNumber', '52400028', 'accountType', 'CHECKING'), '2025-01-10 09:00:00');

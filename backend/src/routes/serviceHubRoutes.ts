@@ -14,6 +14,16 @@ router.get('/notifications', requireAuth, requireRole('CUSTOMER'), async (req, r
   }
 });
 
+router.patch('/notifications/:id/read', requireAuth, requireRole('CUSTOMER'), async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const data = await serviceHub.markCustomerNotificationRead(req.user!.profileId, id);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/branches', requireAuth, async (req, res, next) => {
   try {
     const lat = req.query.lat ? Number(req.query.lat) : undefined;

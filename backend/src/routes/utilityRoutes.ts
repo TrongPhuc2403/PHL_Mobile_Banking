@@ -54,6 +54,15 @@ router.post('/pay', async (req, res, next) => {
   }
 });
 
+router.get('/bills', async (req, res, next) => {
+  try {
+    const data = await utilityService.getCustomerUtilityBills(req.user!.profileId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/orders', async (req, res, next) => {
   try {
     const data = await utilityService.listCustomerUtilityOrders(req.user!.profileId);

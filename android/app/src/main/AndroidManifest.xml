@@ -52,6 +52,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.customer.QrScanActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.officer.OfficerMainActivity"
             android:exported="false" />
     </application>

@@ -35,6 +35,13 @@ export const transactionIntentSchema = z.discriminatedUnion('operation', [
   z.object({ ...base, operation: z.literal('WITHDRAW'), accountNumber: account }),
   z.object({
     ...base,
+    operation: z.literal('MORTGAGE_PAYMENT'),
+    fromAccountNumber: account,
+    loanId: z.number().int().positive(),
+    periodNo: z.number().int().positive(),
+  }),
+  z.object({
+    ...base,
     operation: z.literal('UTILITY'),
     fromAccountNumber: account,
     serviceType: z.enum(['ELECTRIC', 'WATER', 'TOPUP', 'FLIGHT', 'CINEMA', 'HOTEL', 'ECOMMERCE']),

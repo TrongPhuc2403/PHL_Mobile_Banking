@@ -3,9 +3,86 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool, withTransaction } from '../config/db';
 import { AppError } from '../utils/errors';
 import { authorizeTransaction, assertReplayOwner } from './transactionAuthorization';
+import {
+  accountTypeDisplay,
+  createNotificationInTx,
+  formatVndText,
+  getCustomerOwnerName,
+} from './notificationService';
 
 export type UtilityServiceType =
-  'ELECTRIC' | 'WATER' | 'TOPUP' | 'FLIGHT' | 'CINEMA' | 'HOTEL' | 'ECOMMERCE';
+  | 'ELECTRIC'
+  | 'WATER'
+  | 'TOPUP'
+  | 'FLIGHT'
+  | 'CINEMA'
+  | 'HOTEL'
+  | 'ECOMMERCE';
+
+export type BillServiceType = 'ELECTRIC' | 'WATER' | 'ECOMMERCE';
+
+interface BillDefaultConfig {
+  serviceType: BillServiceType;
+  label: string;
+  supplier: string;
+  billCode: string;
+  amount: number;
+}
+
+const BILL_DEFAULTS: Record<BillServiceType, BillDefaultConfig> = {
+  ELECTRIC: {
+    serviceType: 'ELECTRIC',
+    label: 'Tiền điện',
+    supplier: 'EVN HCMC',
+    billCode: 'PE0700123456',
+    amount: 685000,
+  },
+  WATER: {
+    serviceType: 'WATER',
+    label: 'SaWaCo',
+    supplier: 'SAWACO',
+    billCode: 'WA0700987654',
+    amount: 142000,
+  },
+  ECOMMERCE: {
+    serviceType: 'ECOMMERCE',
+    label: 'Thương mại điện tử',
+    supplier: 'ShopeePay',
+    billCode: 'ECO-20261123-8899',
+    amount: 459000,
+  },
+};
+
+function isBillService(serviceType: UtilityServiceType): serviceType is BillServiceType {
+  return serviceType === 'ELECTRIC' || serviceType === 'WATER' || serviceType === 'ECOMMERCE';
+}
+
+function parseJsonObject(raw: unknown): Record<string, unknown> {
+  if (!raw) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+interface UtilityOrderRow extends RowDataPacket {
+  id: number;
+  customerId: number;
+  serviceType: UtilityServiceType;
+  billCode: string | null;
+  supplier: string | null;
+  amount: number;
+  orderStatus: string;
+  ticketData: unknown;
+}
 
 interface BankAccountRow extends RowDataPacket {
   id: number;
@@ -119,11 +196,11 @@ export async function payUtilityOrder(params: {
         [params.fromAccountNumber, params.customerId],
       );
       const acc = accRows[0];
-      if (!acc || acc.accountType !== 'CHECKING' || acc.status !== 'ACTIVE') {
+      if (!acc || (acc.accountType !== 'CHECKING' && acc.accountType !== 'SAVINGS') || acc.status !== 'ACTIVE') {
         throw new AppError(
           400,
           'INVALID_ACCOUNT',
-          'Tài khoản thanh toán không hợp lệ hoặc đang khóa',
+          'Tài khoản nguồn không hợp lệ hoặc đang khóa (chỉ hỗ trợ TK Thanh toán / Tiết kiệm)',
         );
       }
       if (acc.availableBalance < params.amount) {
@@ -161,19 +238,134 @@ export async function payUtilityOrder(params: {
         [txId, acc.id, -params.amount, acc.availableBalance, after],
       );
 
-      const [orderInsert] = await conn.query<ResultSetHeader>(
-        `INSERT INTO UtilityOrder
-       (customerId, serviceType, billCode, supplier, amount, holdExpiresAt, orderStatus, ticketData)
-       VALUES (?, ?, ?, ?, ?, NULL, 'PAID', ?)`,
-        [
-          params.customerId,
-          params.serviceType,
-          params.billCode || traceId,
-          params.supplier,
-          params.amount,
-          JSON.stringify({ ...(params.ticketData || {}), linkedTraceId: traceId }),
-        ],
-      );
+      let orderId: number;
+      let remainingAmount: number | null = null;
+
+      if (isBillService(params.serviceType)) {
+        const billDefault = BILL_DEFAULTS[params.serviceType];
+        const [pendingRows] = await conn.query<UtilityOrderRow[]>(
+          `SELECT * FROM UtilityOrder
+           WHERE customerId = ? AND serviceType = ? AND orderStatus = 'PENDING'
+           ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+          [params.customerId, params.serviceType],
+        );
+        const pendingOrder = pendingRows[0];
+
+        if (pendingOrder) {
+          const currentDue = Number(pendingOrder.amount);
+          if (currentDue <= 0) {
+            throw new AppError(400, 'BILL_ALREADY_PAID', 'Hóa đơn này đã được thanh toán');
+          }
+          if (params.amount > currentDue) {
+            throw new AppError(
+              400,
+              'INVALID_AMOUNT',
+              'Số tiền thanh toán vượt quá số tiền hóa đơn cần trả',
+            );
+          }
+          remainingAmount = currentDue - params.amount;
+          const nextStatus = remainingAmount === 0 ? 'PAID' : 'PENDING';
+          const mergedTicket = {
+            ...parseJsonObject(pendingOrder.ticketData),
+            ...(params.ticketData || {}),
+            paidAmount: params.amount,
+            remainingAmount,
+            linkedTraceId: traceId,
+          };
+          await conn.query(
+            `UPDATE UtilityOrder
+             SET amount = ?, orderStatus = ?, billCode = COALESCE(?, billCode), supplier = ?, ticketData = ?
+             WHERE id = ?`,
+            [
+              remainingAmount,
+              nextStatus,
+              params.billCode || null,
+              params.supplier,
+              JSON.stringify(mergedTicket),
+              pendingOrder.id,
+            ],
+          );
+          orderId = pendingOrder.id;
+        } else {
+          const [paidRows] = await conn.query<RowDataPacket[]>(
+            `SELECT id FROM UtilityOrder
+             WHERE customerId = ? AND serviceType = ? AND orderStatus = 'PAID'
+             LIMIT 1 FOR UPDATE`,
+            [params.customerId, params.serviceType],
+          );
+          if (paidRows[0]) {
+            throw new AppError(400, 'BILL_ALREADY_PAID', 'Hóa đơn này đã được thanh toán');
+          }
+          if (params.amount > billDefault.amount) {
+            throw new AppError(
+              400,
+              'INVALID_AMOUNT',
+              'Số tiền thanh toán vượt quá số tiền hóa đơn cần trả',
+            );
+          }
+          remainingAmount = billDefault.amount - params.amount;
+          const nextStatus = remainingAmount === 0 ? 'PAID' : 'PENDING';
+          const [orderInsert] = await conn.query<ResultSetHeader>(
+            `INSERT INTO UtilityOrder
+             (customerId, serviceType, billCode, supplier, amount, holdExpiresAt, orderStatus, ticketData)
+             VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+            [
+              params.customerId,
+              params.serviceType,
+              params.billCode || billDefault.billCode,
+              params.supplier,
+              remainingAmount,
+              nextStatus,
+              JSON.stringify({
+                ...(params.ticketData || {}),
+                paidAmount: params.amount,
+                remainingAmount,
+                linkedTraceId: traceId,
+              }),
+            ],
+          );
+          orderId = orderInsert.insertId;
+        }
+      } else {
+        const [orderInsert] = await conn.query<ResultSetHeader>(
+          `INSERT INTO UtilityOrder
+           (customerId, serviceType, billCode, supplier, amount, holdExpiresAt, orderStatus, ticketData)
+           VALUES (?, ?, ?, ?, ?, NULL, 'PAID', ?)`,
+          [
+            params.customerId,
+            params.serviceType,
+            params.billCode || traceId,
+            params.supplier,
+            params.amount,
+            JSON.stringify({ ...(params.ticketData || {}), linkedTraceId: traceId }),
+          ],
+        );
+        orderId = orderInsert.insertId;
+      }
+
+      const ownerName = await getCustomerOwnerName(conn, params.customerId);
+      await createNotificationInTx(conn, {
+        customerId: params.customerId,
+        bankAccountId: acc.id,
+        transactionId: txId,
+        accountNumber: acc.accountNumber,
+        accountType: acc.accountType,
+        ownerName,
+        category: 'UTILITY',
+        direction: 'DEBIT',
+        amount: params.amount,
+        balanceBefore: acc.availableBalance,
+        balanceAfter: after,
+        traceId,
+        title: `${accountTypeDisplay(acc.accountType)} -${formatVndText(params.amount)}`,
+        message: `${accountTypeDisplay(acc.accountType)} ${acc.accountNumber} (${ownerName}) thanh toán ${params.serviceType} (${params.supplier}) số tiền ${formatVndText(params.amount)}. Số dư mới: ${formatVndText(after)}. Mã GD: ${traceId}.`,
+        metadata: {
+          operation: 'UTILITY_PAYMENT',
+          serviceType: params.serviceType,
+          supplier: params.supplier,
+          billCode: params.billCode || traceId,
+        },
+      });
 
       const [createdTx] = await conn.query<RowDataPacket[]>(
         'SELECT * FROM Transaction WHERE id = ? LIMIT 1',
@@ -182,7 +374,8 @@ export async function payUtilityOrder(params: {
 
       return {
         idempotentReplay: false,
-        orderId: orderInsert.insertId,
+        orderId,
+        remainingAmount,
         transaction: createdTx[0],
       };
     });
@@ -200,4 +393,51 @@ export async function listCustomerUtilityOrders(customerId: number) {
     [customerId],
   );
   return rows;
+}
+
+export async function getCustomerUtilityBills(customerId: number) {
+  const billTypes: BillServiceType[] = ['ELECTRIC', 'WATER', 'ECOMMERCE'];
+  const [rows] = await pool.query<UtilityOrderRow[]>(
+    `SELECT id, customerId, serviceType, billCode, supplier, amount, orderStatus, ticketData
+     FROM UtilityOrder
+     WHERE customerId = ? AND serviceType IN ('ELECTRIC', 'WATER', 'ECOMMERCE')
+     ORDER BY id DESC`,
+    [customerId],
+  );
+
+  return billTypes.map((serviceType) => {
+    const def = BILL_DEFAULTS[serviceType];
+    const pending = rows.find((r) => r.serviceType === serviceType && r.orderStatus === 'PENDING');
+    if (pending) {
+      return {
+        serviceType,
+        label: def.label,
+        supplier: pending.supplier || def.supplier,
+        billCode: pending.billCode || def.billCode,
+        amount: Math.max(0, Number(pending.amount)),
+        status: Number(pending.amount) === 0 ? 'PAID' : 'PENDING',
+      };
+    }
+
+    const paid = rows.find((r) => r.serviceType === serviceType && r.orderStatus === 'PAID');
+    if (paid) {
+      return {
+        serviceType,
+        label: def.label,
+        supplier: paid.supplier || def.supplier,
+        billCode: paid.billCode || def.billCode,
+        amount: 0,
+        status: 'PAID',
+      };
+    }
+
+    return {
+      serviceType,
+      label: def.label,
+      supplier: def.supplier,
+      billCode: def.billCode,
+      amount: def.amount,
+      status: 'PENDING',
+    };
+  });
 }

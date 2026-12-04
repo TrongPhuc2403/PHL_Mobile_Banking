@@ -3,9 +3,11 @@ package vn.edu.tdtu.phlbanking.ui.customer;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -19,7 +21,10 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.transition.TransitionManager;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.gson.Gson;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.ParseException;
@@ -32,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TimeZone;
+import java.util.UUID;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -40,6 +46,7 @@ import vn.edu.tdtu.phlbanking.data.local.SessionManager;
 import vn.edu.tdtu.phlbanking.data.model.ApiResponse;
 import vn.edu.tdtu.phlbanking.data.model.CustomerModels;
 import vn.edu.tdtu.phlbanking.data.remote.ApiClient;
+import vn.edu.tdtu.phlbanking.databinding.BottomSheetTransferConfirmBinding;
 import vn.edu.tdtu.phlbanking.databinding.FragmentCustomerAccountsBinding;
 import vn.edu.tdtu.phlbanking.databinding.ItemAccountCheckingBinding;
 import vn.edu.tdtu.phlbanking.databinding.ItemAccountMortgageBinding;
@@ -47,6 +54,7 @@ import vn.edu.tdtu.phlbanking.databinding.ItemAccountSavingsBinding;
 import vn.edu.tdtu.phlbanking.databinding.ItemHistoryRowBinding;
 import vn.edu.tdtu.phlbanking.databinding.ItemRepaymentRowBinding;
 import vn.edu.tdtu.phlbanking.ui.auth.LoginActivity;
+import vn.edu.tdtu.phlbanking.ui.common.ApiErrors;
 import vn.edu.tdtu.phlbanking.ui.common.MotionHelper;
 import vn.edu.tdtu.phlbanking.utils.CurrencyUtils;
 
@@ -57,6 +65,7 @@ public class CustomerAccountsFragment extends Fragment {
     private static final String ARG_SECTION = "accounts_section";
     private static final String STATE_HISTORY_VISIBLE = "history_visible";
 
+    private static final long EKYC_THRESHOLD_VND = 10_000_000L;
     private static final int HISTORY_PAGE_SIZE = 20;
     private static final int HISTORY_PREFETCH_ROWS = 4;
     private static final TimeZone BANK_TIME_ZONE = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
@@ -65,7 +74,13 @@ public class CustomerAccountsFragment extends Fragment {
     private final Map<Long, ItemAccountMortgageBinding> mortgageCardsByAcc = new HashMap<>();
     private final List<ShimmerCardState> shimmerCards = new ArrayList<>();
     private final List<CustomerModels.BankAccountItem> filterAccounts = new ArrayList<>();
+    private final List<CustomerModels.BankAccountItem> transactableAccounts = new ArrayList<>();
     private final List<CustomerModels.HistoryItem> historyRows = new ArrayList<>();
+    private BottomSheetTransferConfirmBinding activeLoanSheetBinding;
+    private Map<String, Object> activeLoanIntent;
+    private String verifiedLoanEkycToken;
+    private long verifiedLoanUntil;
+    private boolean loanOtpRequested;
     private long lastTotalBalance = 0L;
     private Call<ApiResponse<List<CustomerModels.BankAccountItem>>> accountsCall;
     private Call<ApiResponse<List<CustomerModels.MortgageLoanItem>>> mortgagesCall;
@@ -95,6 +110,44 @@ public class CustomerAccountsFragment extends Fragment {
             if (binding != null) {
                 loadData();
                 resetHistory();
+            }
+        }
+    );
+
+    private final ActivityResultLauncher<Intent> loanEkycLauncher = registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),
+        result -> {
+            if (
+                result.getResultCode() == android.app.Activity.RESULT_OK &&
+                result.getData() != null &&
+                activeLoanIntent != null &&
+                String.valueOf(activeLoanIntent.get("idempotencyKey")).equals(
+                    result.getData().getStringExtra("idempotencyKey")
+                )
+            ) {
+                verifiedLoanEkycToken = result
+                    .getData()
+                    .getStringExtra(FaceEkycActivity.RESULT_EKYC_TOKEN);
+                if (verifiedLoanEkycToken != null && activeLoanSheetBinding != null && isAdded()) {
+                    activeLoanSheetBinding.btnVerifyEkyc.setText("Đã xác minh khuôn mặt eKYC");
+                    verifiedLoanUntil = android.os.SystemClock.elapsedRealtime() + 300_000;
+                    activeLoanSheetBinding.btnSendOtp.setEnabled(true);
+                    activeLoanSheetBinding.edtConfirmOtp.setEnabled(true);
+                    activeLoanSheetBinding.tvSecurityProgress.setText(
+                        "✓ Khuôn mặt khớp ảnh gốc · Bước 2: nhấn Lấy OTP rồi nhập mã nhận được."
+                    );
+                    activeLoanSheetBinding.boxEkycStep.setBackgroundResource(R.drawable.bg_pill_emerald);
+                    activeLoanSheetBinding.imgEkycStepIcon.setImageResource(R.drawable.ic_check_verified);
+                    activeLoanSheetBinding.imgEkycStepIcon.setColorFilter(
+                        ContextCompat.getColor(requireContext(), R.color.phl_emerald)
+                    );
+                    activeLoanSheetBinding.tvEkycStepNote.setText(
+                        "Đã hoàn tất xác minh sinh trắc học eKYC"
+                    );
+                    activeLoanSheetBinding.tvEkycStepNote.setTextColor(
+                        ContextCompat.getColor(requireContext(), R.color.phl_emerald_dark)
+                    );
+                }
             }
         }
     );
@@ -254,6 +307,7 @@ public class CustomerAccountsFragment extends Fragment {
                     mortgageCardsByAcc.clear();
                     binding.containerAccounts.removeAllViews();
                     filterAccounts.clear();
+                    transactableAccounts.clear();
 
                     List<CustomerModels.BankAccountItem> list = response.body().data;
                     long totalDeposit = 0L;
@@ -265,9 +319,15 @@ public class CustomerAccountsFragment extends Fragment {
                             if ("CHECKING".equalsIgnoreCase(acc.accountType)) {
                                 totalDeposit += Math.max(0L, acc.availableBalance);
                                 addCheckingCard(acc);
+                                if ("ACTIVE".equalsIgnoreCase(acc.status)) {
+                                    transactableAccounts.add(acc);
+                                }
                             } else if ("SAVINGS".equalsIgnoreCase(acc.accountType)) {
                                 totalDeposit += Math.max(0L, acc.currentBalance);
                                 addSavingsCard(acc);
+                                if ("ACTIVE".equalsIgnoreCase(acc.status)) {
+                                    transactableAccounts.add(acc);
+                                }
                                 if (sectionTarget == null && pendingPortfolioSection == Section.SAVINGS) {
                                     sectionTarget = binding.containerAccounts.getChildAt(count);
                                 }
@@ -425,6 +485,10 @@ public class CustomerAccountsFragment extends Fragment {
         card.btnCheckingTransfer.setOnClickListener(v -> openTransfer(acc, "INTERNAL"));
         card.btnCheckingDeposit.setOnClickListener(v -> openTransfer(acc, "DEPOSIT"));
         card.btnCheckingWithdraw.setOnClickListener(v -> openTransfer(acc, "WITHDRAW"));
+        card.btnCheckingQr.setOnClickListener(v -> {
+            String owner = new SessionManager(requireContext()).getFullName();
+            QrCodeHelper.showAccountQrDialog(requireContext(), acc, owner != null ? owner : "Khách hàng PHL");
+        });
 
         ShimmerCardState shimmerState = new ShimmerCardState(
             card.viewCheckingShimmer,
@@ -450,12 +514,37 @@ public class CustomerAccountsFragment extends Fragment {
     }
 
     private void openTransfer(CustomerModels.BankAccountItem account, String mode) {
+        openTransfer(account, mode, null, null);
+    }
+
+    private void openTransfer(
+        CustomerModels.BankAccountItem account,
+        String mode,
+        @Nullable String destAccountNumber,
+        @Nullable String defaultContent
+    ) {
         Intent intent = new Intent(requireContext(), TransferActivity.class);
         intent.putExtra(TransferActivity.EXTRA_MODE, mode);
         intent.putExtra(TransferActivity.EXTRA_SOURCE_ACC, account.accountNumber);
         intent.putExtra(TransferActivity.EXTRA_AVAILABLE_BAL, account.availableBalance);
+        if (destAccountNumber != null && !destAccountNumber.isEmpty()) {
+            intent.putExtra(TransferActivity.EXTRA_DEST_ACC, destAccountNumber);
+        }
+        if (defaultContent != null && !defaultContent.isEmpty()) {
+            intent.putExtra(TransferActivity.EXTRA_CONTENT, defaultContent);
+        }
         transferLauncher.launch(intent);
         MotionHelper.applyActivityTransition(requireActivity());
+    }
+
+    @Nullable
+    private CustomerModels.BankAccountItem findActiveCheckingAccount() {
+        for (CustomerModels.BankAccountItem item : transactableAccounts) {
+            if ("CHECKING".equalsIgnoreCase(item.accountType) && "ACTIVE".equalsIgnoreCase(item.status)) {
+                return item;
+            }
+        }
+        return null;
     }
 
     private void addSavingsCard(@NonNull CustomerModels.BankAccountItem acc) {
@@ -483,6 +572,43 @@ public class CustomerAccountsFragment extends Fragment {
         card.tvSavingsAccrued.setText(
             "Lãi dự kiến: " + CurrencyUtils.formatVnd(monthlyInterest) + "/tháng"
         );
+
+        boolean canTransact =
+            "ACTIVE".equalsIgnoreCase(acc.status) && !safe(acc.accountNumber).isEmpty();
+        card.btnSavingsTransfer.setEnabled(canTransact);
+        card.btnSavingsDeposit.setEnabled(canTransact);
+        card.btnSavingsWithdraw.setEnabled(canTransact);
+        card.btnSavingsTransfer.setOnClickListener(v -> openTransfer(acc, "INTERNAL"));
+        card.btnSavingsDeposit.setOnClickListener(v -> {
+            CustomerModels.BankAccountItem checking = findActiveCheckingAccount();
+            if (checking != null) {
+                openTransfer(
+                    checking,
+                    "INTERNAL",
+                    acc.accountNumber,
+                    "Nap tien tu TK chinh vao TK tiet kiem"
+                );
+            } else {
+                openTransfer(acc, "DEPOSIT");
+            }
+        });
+        card.btnSavingsWithdraw.setOnClickListener(v -> {
+            CustomerModels.BankAccountItem checking = findActiveCheckingAccount();
+            if (checking != null) {
+                openTransfer(
+                    checking,
+                    "INTERNAL",
+                    acc.accountNumber,
+                    "Rut tien tu TK tiet kiem ve TK chinh"
+                );
+            } else {
+                openTransfer(acc, "WITHDRAW");
+            }
+        });
+        card.btnSavingsQr.setOnClickListener(v -> {
+            String owner = new SessionManager(requireContext()).getFullName();
+            QrCodeHelper.showAccountQrDialog(requireContext(), acc, owner != null ? owner : "Khách hàng PHL");
+        });
 
         card.tvSavingsBackProduct.setText(
             acc.productType != null && !acc.productType.isEmpty()
@@ -578,10 +704,12 @@ public class CustomerAccountsFragment extends Fragment {
                 String dueDate = formatBankDate(item.dueDate, false);
                 row.tvRepaymentPeriod.setText("Kỳ " + item.periodNo);
                 row.tvRepaymentDueDate.setText(dueDate);
-                if (!nextPendingFound && "PENDING".equalsIgnoreCase(item.status)) {
+                if (!nextPendingFound && ("PENDING".equalsIgnoreCase(item.status) || "OVERDUE".equalsIgnoreCase(item.status))) {
                     nextPendingFound = true;
                     row.getRoot().setBackgroundResource(R.drawable.bg_m2_pill_warning);
                     row.tvRepaymentNext.setVisibility(View.VISIBLE);
+                    row.btnPayInstallment.setVisibility(View.VISIBLE);
+                    row.btnPayInstallment.setOnClickListener(v -> startMortgagePaymentFlow(loan, item));
                     card.tvMortgageNextPayment.setText(
                         "Kỳ tiếp theo: " + dueDate + " · " + CurrencyUtils.formatVnd(item.totalAmount)
                     );
@@ -899,6 +1027,294 @@ public class CustomerAccountsFragment extends Fragment {
             super(row.getRoot());
             this.row = row;
         }
+    }
+
+    private void startMortgagePaymentFlow(
+        @NonNull CustomerModels.MortgageLoanItem loan,
+        @NonNull CustomerModels.RepaymentItem item
+    ) {
+        if (!isAdded() || getContext() == null) return;
+        if (transactableAccounts.isEmpty()) {
+            Toast.makeText(
+                requireContext(),
+                "Bạn chưa có tài khoản thanh toán hoặc tiết kiệm đang hoạt động",
+                Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+        if (transactableAccounts.size() == 1) {
+            openMortgagePaymentSheet(loan, item, transactableAccounts.get(0));
+            return;
+        }
+        String[] labels = new String[transactableAccounts.size()];
+        for (int i = 0; i < transactableAccounts.size(); i++) {
+            CustomerModels.BankAccountItem acc = transactableAccounts.get(i);
+            String typeLabel = "SAVINGS".equalsIgnoreCase(acc.accountType)
+                ? "TK Tiết kiệm"
+                : "TK Thanh toán";
+            labels[i] = typeLabel + " · " + acc.accountNumber + " (" +
+                CurrencyUtils.formatVnd(acc.availableBalance) + ")";
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Chọn tài khoản thanh toán kỳ " + item.periodNo)
+            .setItems(labels, (d, which) ->
+                openMortgagePaymentSheet(loan, item, transactableAccounts.get(which))
+            )
+            .show();
+    }
+
+    private void openMortgagePaymentSheet(
+        @NonNull CustomerModels.MortgageLoanItem loan,
+        @NonNull CustomerModels.RepaymentItem item,
+        @NonNull CustomerModels.BankAccountItem sourceAcc
+    ) {
+        if (!isAdded() || getContext() == null) return;
+        if (sourceAcc.availableBalance < item.totalAmount) {
+            Toast.makeText(
+                requireContext(),
+                "Số dư khả dụng tài khoản " + sourceAcc.accountNumber + " không đủ",
+                Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
+        verifiedLoanEkycToken = null;
+        verifiedLoanUntil = 0;
+        loanOtpRequested = false;
+        final String idempotencyKey = UUID.randomUUID().toString();
+        final boolean requiresEkyc = item.totalAmount > EKYC_THRESHOLD_VND;
+
+        BottomSheetDialog sheet = new BottomSheetDialog(
+            new ContextThemeWrapper(requireContext(), R.style.Theme_PHLBanking)
+        );
+        BottomSheetTransferConfirmBinding sheetBinding = BottomSheetTransferConfirmBinding.inflate(
+            LayoutInflater.from(sheet.getContext())
+        );
+        activeLoanSheetBinding = sheetBinding;
+        activeLoanIntent = new HashMap<>();
+        activeLoanIntent.put("operation", "MORTGAGE_PAYMENT");
+        activeLoanIntent.put("fromAccountNumber", sourceAcc.accountNumber);
+        activeLoanIntent.put("loanId", loan.id);
+        activeLoanIntent.put("periodNo", item.periodNo);
+        activeLoanIntent.put("amount", item.totalAmount);
+        activeLoanIntent.put("idempotencyKey", idempotencyKey);
+
+        sheetBinding.btnExecuteTransaction.setEnabled(false);
+        sheetBinding.btnSendOtp.setEnabled(!requiresEkyc);
+        sheetBinding.edtConfirmOtp.setEnabled(!requiresEkyc);
+        sheetBinding.tvSecurityProgress.setText(
+            requiresEkyc
+                ? "Bắt buộc: 1 · Chụp và đối chiếu khuôn mặt → 2 · OTP → 3 · Thanh toán"
+                : "Khoản thanh toán không quá 10 triệu: gửi và nhập OTP để hoàn tất."
+        );
+        sheet.setContentView(sheetBinding.getRoot());
+        sheet.setOnDismissListener(d -> {
+            activeLoanSheetBinding = null;
+            activeLoanIntent = null;
+            verifiedLoanEkycToken = null;
+            loanOtpRequested = false;
+        });
+
+        sheet.setOnShowListener(d -> {
+            FrameLayout bottomSheet = sheet.findViewById(
+                com.google.android.material.R.id.design_bottom_sheet
+            );
+            if (bottomSheet != null) {
+                bottomSheet.setBackgroundResource(android.R.color.transparent);
+                BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
+                behavior.setSkipCollapsed(true);
+                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+            }
+        });
+
+        MotionHelper.applyTactilePress(
+            sheetBinding.btnVerifyEkyc,
+            sheetBinding.btnSendOtp,
+            sheetBinding.btnExecuteTransaction
+        );
+
+        String summary =
+            "Loại giao dịch: Thanh toán kỳ vay thế chấp\n" +
+            "Hợp đồng vay: " + safe(loan.accountNumber) + "\n" +
+            "Kỳ thanh toán: Kỳ " + item.periodNo + " (Hạn: " + formatBankDate(item.dueDate, false) + ")\n" +
+            "Tài khoản nguồn: " + sourceAcc.accountNumber + "\n" +
+            "Gốc: " + CurrencyUtils.formatVnd(item.principalAmount) +
+            " · Lãi: " + CurrencyUtils.formatVnd(item.interestAmount) + "\n" +
+            "Tổng thanh toán: " + CurrencyUtils.formatVnd(item.totalAmount);
+        sheetBinding.tvConfirmSummary.setText(summary);
+
+        if (requiresEkyc) {
+            sheetBinding.boxEkycStep.setVisibility(View.VISIBLE);
+            sheetBinding.btnVerifyEkyc.setOnClickListener(v -> {
+                verifiedLoanEkycToken = null;
+                loanOtpRequested = false;
+                sheetBinding.btnSendOtp.setEnabled(false);
+                sheetBinding.edtConfirmOtp.setEnabled(false);
+                sheetBinding.btnExecuteTransaction.setEnabled(false);
+                sheetBinding.edtConfirmOtp.setText("");
+                Intent camera = new Intent(requireContext(), FaceEkycActivity.class);
+                camera.putExtra(
+                    FaceEkycActivity.EXTRA_INTENT_JSON,
+                    new Gson().toJson(activeLoanIntent)
+                );
+                loanEkycLauncher.launch(camera);
+                MotionHelper.applyActivityTransition(requireActivity());
+            });
+        }
+
+        sheetBinding.btnSendOtp.setOnClickListener(v -> requestMortgageOtp(sheetBinding));
+        sheetBinding.btnExecuteTransaction.setOnClickListener(v -> {
+            if (requiresEkyc && (verifiedLoanEkycToken == null ||
+                android.os.SystemClock.elapsedRealtime() >= verifiedLoanUntil)) {
+                MotionHelper.shakeError(sheetBinding.boxEkycStep);
+                Toast.makeText(
+                    requireContext(),
+                    "Vui lòng hoàn tất xác minh eKYC trước",
+                    Toast.LENGTH_SHORT
+                ).show();
+                return;
+            }
+            String otp = sheetBinding.edtConfirmOtp.getText() == null
+                ? ""
+                : sheetBinding.edtConfirmOtp.getText().toString().trim();
+            if (otp.length() != 6) {
+                MotionHelper.shakeError(sheetBinding.edtConfirmOtp);
+                Toast.makeText(requireContext(), "Vui lòng nhập đủ 6 số OTP", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            executeMortgagePayment(sheet, sheetBinding, sourceAcc.accountNumber, loan, item, idempotencyKey, otp);
+        });
+
+        sheet.show();
+    }
+
+    private void requestMortgageOtp(@NonNull BottomSheetTransferConfirmBinding sheetBinding) {
+        if (activeLoanIntent == null || !isAdded()) return;
+        Map<String, Object> body = new HashMap<>();
+        body.put("otpType", "TRANSACTION");
+        body.put("intent", activeLoanIntent);
+        if (verifiedLoanEkycToken != null) body.put("ekycToken", verifiedLoanEkycToken);
+        sheetBinding.btnSendOtp.setEnabled(false);
+        sheetBinding.btnExecuteTransaction.setEnabled(false);
+        loanOtpRequested = false;
+
+        ApiClient.customerApi(requireContext()).requestOtp(body).enqueue(
+            new Callback<ApiResponse<Map<String, Object>>>() {
+                @Override
+                public void onResponse(
+                    @NonNull Call<ApiResponse<Map<String, Object>>> call,
+                    @NonNull Response<ApiResponse<Map<String, Object>>> response
+                ) {
+                    if (!isAdded() || activeLoanSheetBinding != sheetBinding) return;
+                    sheetBinding.btnSendOtp.setEnabled(true);
+                    if (response.isSuccessful() && response.body() != null && response.body().data != null) {
+                        loanOtpRequested = true;
+                        sheetBinding.btnExecuteTransaction.setEnabled(true);
+                        Map<String, Object> data = response.body().data;
+                        Object preview = null;
+                        for (String key : new String[] { "debugOtp", "otpCode", "otp", "devOtpPreview" }) {
+                            Object val = data.get(key);
+                            if (val != null && !String.valueOf(val).trim().isEmpty()) {
+                                preview = val;
+                                break;
+                            }
+                        }
+                        String banner = preview != null
+                            ? "MÔI TRƯỜNG DEV · OTP: " + preview + ". Hãy nhập mã bên dưới."
+                            : "OTP đã được gửi. Nhập đủ 6 số để thanh toán.";
+                        sheetBinding.tvOtpBanner.setText(banner);
+                        sheetBinding.tvOtpBanner.setVisibility(View.VISIBLE);
+                        sheetBinding.tvSecurityProgress.setText("OTP đã được yêu cầu. Nhập mã để tiếp tục.");
+                    } else {
+                        sheetBinding.tvSecurityProgress.setText(
+                            ApiErrors.message(response, "Không gửi được OTP.")
+                        );
+                    }
+                }
+
+                @Override
+                public void onFailure(
+                    @NonNull Call<ApiResponse<Map<String, Object>>> call,
+                    @NonNull Throwable t
+                ) {
+                    if (!isAdded() || activeLoanSheetBinding != sheetBinding) return;
+                    sheetBinding.btnSendOtp.setEnabled(true);
+                    sheetBinding.tvSecurityProgress.setText("Không gửi được OTP. Vui lòng thử lại.");
+                }
+            }
+        );
+    }
+
+    private void executeMortgagePayment(
+        @NonNull BottomSheetDialog sheet,
+        @NonNull BottomSheetTransferConfirmBinding sheetBinding,
+        @NonNull String fromAccountNumber,
+        @NonNull CustomerModels.MortgageLoanItem loan,
+        @NonNull CustomerModels.RepaymentItem item,
+        @NonNull String idempotencyKey,
+        @NonNull String otp
+    ) {
+        if (!loanOtpRequested || !isAdded()) return;
+        sheetBinding.btnExecuteTransaction.setEnabled(false);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("fromAccountNumber", fromAccountNumber);
+        body.put("loanId", loan.id);
+        body.put("periodNo", item.periodNo);
+        body.put("amount", item.totalAmount);
+        body.put("idempotencyKey", idempotencyKey);
+        body.put("otpCode", otp);
+        if (verifiedLoanEkycToken != null) {
+            body.put("ekycToken", verifiedLoanEkycToken);
+        }
+
+        ApiClient.customerApi(requireContext()).payMortgage(body).enqueue(
+            new Callback<ApiResponse<CustomerModels.TransactionResult>>() {
+                @Override
+                public void onResponse(
+                    @NonNull Call<ApiResponse<CustomerModels.TransactionResult>> call,
+                    @NonNull Response<ApiResponse<CustomerModels.TransactionResult>> response
+                ) {
+                    if (!isAdded()) return;
+                    sheetBinding.btnExecuteTransaction.setEnabled(true);
+                    if (response.isSuccessful() && response.body() != null && response.body().data != null) {
+                        if (sheet.isShowing()) sheet.dismiss();
+                        CustomerModels.TransactionRecord tx = response.body().data.transaction;
+                        if (tx != null) {
+                            ReceiptDialogHelper.showReceipt(
+                                requireContext(),
+                                tx.traceId,
+                                tx.type,
+                                tx.amount,
+                                tx.fee,
+                                tx.toAccName,
+                                tx.content,
+                                tx.createdAt
+                            );
+                        }
+                        loadData();
+                        resetHistory();
+                    } else {
+                        MotionHelper.shakeError(sheetBinding.btnExecuteTransaction);
+                        Toast.makeText(
+                            requireContext(),
+                            ApiErrors.message(response, "Thanh toán kỳ vay thất bại"),
+                            Toast.LENGTH_LONG
+                        ).show();
+                    }
+                }
+
+                @Override
+                public void onFailure(
+                    @NonNull Call<ApiResponse<CustomerModels.TransactionResult>> call,
+                    @NonNull Throwable t
+                ) {
+                    if (!isAdded()) return;
+                    sheetBinding.btnExecuteTransaction.setEnabled(true);
+                    Toast.makeText(requireContext(), "Lỗi kết nối máy chủ", Toast.LENGTH_SHORT).show();
+                }
+            }
+        );
     }
 
     private String safe(String s) {

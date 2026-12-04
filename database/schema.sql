@@ -168,6 +168,27 @@ CREATE TABLE IF NOT EXISTS `PolicyNotification` (
   `publishedAt` DATETIME NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `Notification` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `customerId` BIGINT NOT NULL,
+  `bankAccountId` BIGINT NULL,
+  `transactionId` BIGINT NULL,
+  `accountNumber` VARCHAR(30) NULL,
+  `accountType` VARCHAR(20) NULL,
+  `ownerName` VARCHAR(150) NOT NULL,
+  `category` VARCHAR(30) NOT NULL DEFAULT 'BALANCE',
+  `direction` VARCHAR(20) NULL,
+  `amount` BIGINT NULL,
+  `balanceBefore` BIGINT NULL,
+  `balanceAfter` BIGINT NULL,
+  `traceId` VARCHAR(40) NULL,
+  `title` VARCHAR(200) NOT NULL,
+  `message` TEXT NOT NULL,
+  `metadata` JSON NULL,
+  `isRead` BOOLEAN NOT NULL DEFAULT FALSE,
+  `createdAt` DATETIME NOT NULL
+) ENGINE=InnoDB;
+
 ALTER TABLE `CustomerProfile` ADD CONSTRAINT `fk_CustomerProfile_userId` FOREIGN KEY (`userId`) REFERENCES `UserAccount` (`id`);
 ALTER TABLE `OfficerProfile` ADD CONSTRAINT `fk_OfficerProfile_userId` FOREIGN KEY (`userId`) REFERENCES `UserAccount` (`id`);
 ALTER TABLE `OTPVerification` ADD CONSTRAINT `fk_OTPVerification_userId` FOREIGN KEY (`userId`) REFERENCES `UserAccount` (`id`);
@@ -186,6 +207,15 @@ ALTER TABLE `OTPVerification` ADD CONSTRAINT `fk_OTPVerification_transactionId` 
 ALTER TABLE `PolicyNotification`
 ADD CONSTRAINT `fk_PolicyNotification_customerId`
 FOREIGN KEY (`customerId`) REFERENCES `CustomerProfile` (`id`);
+ALTER TABLE `Notification`
+ADD CONSTRAINT `fk_Notification_customerId`
+FOREIGN KEY (`customerId`) REFERENCES `CustomerProfile` (`id`);
+ALTER TABLE `Notification`
+ADD CONSTRAINT `fk_Notification_bankAccountId`
+FOREIGN KEY (`bankAccountId`) REFERENCES `BankAccount` (`id`);
+ALTER TABLE `Notification`
+ADD CONSTRAINT `fk_Notification_transactionId`
+FOREIGN KEY (`transactionId`) REFERENCES `Transaction` (`id`);
 
 -- Important: model does not yet have a direct UtilityOrder -> Transaction FK.
 -- Business rules (account type, three initial accounts, transaction invariants) need application logic or further constraints.
